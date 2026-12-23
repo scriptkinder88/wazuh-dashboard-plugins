@@ -63,7 +63,21 @@ build/restore-custom-plugin.sh v4.14.13 --patch build/custom.patch --base-tag v4
 It takes the upstream tag, applies the custom patch (`build/make-custom-branch.sh`, exit 2 when a person
 must resolve a conflict), builds the standard and the custom plugin with the platform's own build and
 writes `out/<version>/wazuh-<version>.zip`, `.zip.sha256`, `stock-<version>.sha256`.
-The patch applies without help to 4.14.6 - 4.14.12; older tags have conflicts.
+`build/custom.patch` is the patch for 4.14.x (it applies without help to 4.14.6 - 4.14.12). Resolved patches
+for the older lines are in `build/patches/` (made against 4.13.1, 4.12.0, 4.11.2, 4.10.6, 4.9.2; pass them with
+`--patch`). Per tag, the one that applies without help:
+
+| Tags | Patch |
+| --- | --- |
+| 4.14.6 - 4.14.12 | `build/custom.patch` |
+| 4.13.0, 4.13.1 | `build/patches/custom-4.13.patch` |
+| 4.12.0 | `build/patches/custom-4.12.patch` |
+| 4.10.0 - 4.10.5, 4.11.0 - 4.11.2 | `build/patches/custom-4.11.patch` |
+| 4.10.6 | `build/patches/custom-4.10.patch` |
+| 4.9.1, 4.9.2 | `build/patches/custom-4.9.patch` |
+
+4.9.0 and 4.14.0 - 4.14.5 are not covered. The patches of the older lines are applied and merged but NOT yet
+built or run: a build per line is still to do.
 
 ## Tests
 

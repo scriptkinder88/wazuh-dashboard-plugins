@@ -25,15 +25,23 @@ sed -n '/^__PAYLOAD__$/,$p' "$0" | tail -n +2 | base64 -d > "$T/p.zip"
 [ "$(sha256sum "$T/p.zip" | cut -d' ' -f1)" = "$SHA" ] || { echo "payload checksum mismatch: file damaged in transfer" >&2; exit 1; }
 unzip -q "$T/p.zip" -d "$T/x"
 [ -f "$T/x/opensearch-dashboards/wazuhCustomTabs/opensearch_dashboards.json" ] || { echo "unexpected zip layout" >&2; exit 1; }
+# no links, absolute paths or ".." in the archive
+unzip -Z1 "$T/p.zip" | grep -qE '(^/|(^|/)\.\.(/|$))' && { echo "archive has absolute or .. paths" >&2; exit 1; }
+unzip -Z "$T/p.zip" | grep -q '^l' && { echo "archive contains symbolic links" >&2; exit 1; }
+BK=/var/lib/ciscat-dashboard-plugin/backup-app; install -d -m 0700 "$BK"
+OLD=; [ ! -d "$P" ] || OLD=$(mktemp -d "$BK/wazuhCustomTabs.XXXXXX")
+restore() { rm -rf "$P"; [ -z "$OLD" ] || mv "$OLD/wazuhCustomTabs" "$P"; systemctl start "$SVC" || true; echo "FAILED: the previous app was put back" >&2; }
 echo "stopping $SVC"; systemctl stop "$SVC" || true
-if [ -d "$P" ]; then mv "$P" "/var/tmp/wazuhCustomTabs.old.$(date +%Y%m%d%H%M%S)"; fi
+[ -z "$OLD" ] || mv "$P" "$OLD/wazuhCustomTabs"
+trap restore ERR
 mv "$T/x/opensearch-dashboards/wazuhCustomTabs" "$P"
 chown -R "$U": "$P"; chmod -R go-w "$P"
 # mv keeps the SELinux label of /tmp: give the files the label that belongs to this path
 ! command -v restorecon >/dev/null 2>&1 || restorecon -R "$P" >/dev/null 2>&1 || true
 systemctl start "$SVC"
+trap - ERR
 sleep "${WAIT:-20}"
-check && echo "RESULT: OK (open the menu: Custom tools > CIS-CAT and FIM management)" || { echo "RESULT: FAILED: see above; the previous copy, if any, is in /var/tmp/wazuhCustomTabs.old.*" ; exit 1; }
+check && echo "RESULT: OK (open the menu: Custom tools > CIS-CAT and FIM management)" || { echo "RESULT: FAILED: see above; the previous copy, if any, is in /var/lib/ciscat-dashboard-plugin/backup-app" ; exit 1; }
 exit 0
 __PAYLOAD__
 UEsDBAoAAAAAAOJwl10AAAAAAAAAAAAAAAAWABwAb3BlbnNlYXJjaC1kYXNoYm9hcmRzL1VUCQAD

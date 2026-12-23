@@ -20,15 +20,22 @@ CONF="${CISCAT_DP_CONF:-/etc/ciscat-dashboard-plugin.conf}"
 STORE=/opt/ciscat/dashboard-plugins; MARKER='fim-host-'; COMPAT=warn
 DASH_DIR=/usr/share/wazuh-dashboard; DASH_USER=wazuh-dashboard; SERVICE=wazuh-dashboard
 if [ -f "$CONF" ]; then
-    while IFS='=' read -r k v; do
+    while IFS='=' read -r k v || [ -n "$k" ]; do
+        v=${v%\"}; v=${v#\"}; v=${v%\'}; v=${v#\'}                  # KEY="value" and KEY='value' are accepted
         case "$k" in STORE|MARKER|DASH_DIR|DASH_USER|SERVICE|COMPAT) eval "$k=\$v" ;; esac
     done < "$CONF"
 fi
 LOG="${CISCAT_DP_LOG:-/var/log/ciscat-dashboard-plugin.log}"
 BACKUP="${CISCAT_DP_BACKUP:-/var/lib/ciscat-dashboard-plugin/backup}"
 
-say() { printf '%s %s\n' "$(date '+%F %T')" "$*" >> "$LOG"; logger -t ciscat-dashboard-plugin -p auth.warning -- "$*" 2>/dev/null; }
+say() { local m; m=$(printf '%s' "$*" | tr -d '\000-\037'); printf '%s %s\n' "$(date '+%F %T')" "$m" >> "$LOG"; logger -t ciscat-dashboard-plugin -p daemon.warning -- "$m" 2>/dev/null; }
 fail() { say "NOT APPLIED: $*"; exit 0; }       # exit 0: the package update must go on
+
+# settings that are wrong must stop the hook, not make it do something else
+case "$COMPAT" in warn|strict|off) ;; *) fail "COMPAT must be warn, strict or off (it is '$COMPAT'): nothing applied" ;; esac
+[ -n "$MARKER" ] || fail "MARKER is empty: the check of the custom code would prove nothing"
+case "$DASH_DIR" in /|"") fail "DASH_DIR is empty or /" ;; /*) ;; *) fail "DASH_DIR must be an absolute path" ;; esac
+case "$STORE" in /|"") fail "STORE is empty or /" ;; /*) ;; *) fail "STORE must be an absolute path" ;; esac
 
 ver=$(rpm -q --qf '%{VERSION}' wazuh-dashboard 2>/dev/null) || fail "wazuh-dashboard is not installed"
 case "$ver" in 4.*) ;; *) fail "version $ver is not 4.x" ;; esac
@@ -67,6 +74,8 @@ fingerprint() {
     done)
 }
 
+[ ! -f "$CONF" ] || checkstore "$CONF" || fail "the settings file $CONF is not safe"
+exec 9>/var/lock/ciscat-dashboard-plugin.lock 2>/dev/null && { flock -n 9 || fail "another run of this hook is in progress"; }
 dir="$STORE/$ver"; zip="$dir/wazuh.zip"; mode=exact
 if [ ! -f "$zip" ]; then                              # compat: newest older zip of the same x.y line
     [ "$COMPAT" = off ] && fail "no plugin build for $ver in $dir (compat mode is off)"
@@ -85,6 +94,9 @@ if ! { [ -n "$want" ] && [ "$want" = "$have" ]; }; then
     fail "SHA-256 of $zip does not match its .sha256 file"
 fi
 
+# an archive with links, absolute paths or ".." is refused before anything is extracted
+unzip -Z1 "$zip" 2>/dev/null | grep -qE '(^/|(^|/)\.\.(/|$))' && fail "$zip has absolute or .. paths"
+unzip -Z "$zip" 2>/dev/null | grep -q '^l' && fail "$zip contains symbolic links"
 pj=$(unzip -Z1 "$zip" 2>/dev/null | grep -m1 -E '^[^/]+/wazuh/package\.json$')
 zver=$([ -n "$pj" ] && unzip -p "$zip" "$pj" 2>/dev/null | sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' | head -1)
 [ -d "$P" ] || fail "$P not found"
@@ -95,13 +107,13 @@ else
     # what changed in the standard plugin that was just installed, compared with its older version
     if [ -f "$dir/stock.sha256" ] && checkstore "$dir/stock.sha256"; then
         # only the files the package owns: after an update the folder also holds files of the previous custom plugin
-        own="${CISCAT_DP_TMP:-/tmp}/.dp-own.$$"
+        W=$(mktemp -d "${CISCAT_DP_TMP:-/tmp}/dp.XXXXXX") || fail "cannot create a temporary folder"
+        own="$W/own"; now="$W/now"
         rpm -ql wazuh-dashboard 2>/dev/null | grep "^$P/" | while IFS= read -r f; do
             [ -f "$f" ] && case "$f" in "$P"/node_modules/*|*/.osd-optimizer-cache) ;; *) echo ".${f#$P}" ;; esac; done > "$own"
-        if [ -s "$own" ]; then fingerprint "$P" "$ver" "$own" > "${CISCAT_DP_TMP:-/tmp}/.dp-now.$$"; else fingerprint "$P" "$ver" > "${CISCAT_DP_TMP:-/tmp}/.dp-now.$$"; fi
-        rm -f "$own"
-        changed=$(diff <(sed 's/  /\t/' "$dir/stock.sha256" | sort) <(sed 's/  /\t/' "${CISCAT_DP_TMP:-/tmp}/.dp-now.$$" | sort) | sed -n 's/^[<>] [^\t]*\t//p' | sort -u)
-        rm -f "${CISCAT_DP_TMP:-/tmp}/.dp-now.$$"
+        if [ -s "$own" ]; then fingerprint "$P" "$ver" "$own" > "$now"; else fingerprint "$P" "$ver" > "$now"; fi
+        changed=$(diff <(sed 's/  /\t/' "$dir/stock.sha256" | sort) <(sed 's/  /\t/' "$now" | sort) | sed -n 's/^[<>] [^\t]*\t//p' | sort -u)
+        rm -rf "$W"
         code=$(echo "$changed" | grep -v -E '(^|/)(opensearch_dashboards\.json|package\.json)$|\.br$|\.gz$' | grep . )
         ncode=$(echo "$code" | grep -c .)
         say "compat $ver on top of the $(basename "$dir") build: $ncode code file(s) of the standard plugin differ: $(echo "$code" | tr '\n' ' ' | cut -c1-300)"
@@ -114,23 +126,29 @@ fi
 
 run() { runuser -u "$DASH_USER" -- "$@"; }
 mkdir -p "$BACKUP" || fail "cannot create $BACKUP"
-bk="$BACKUP/wazuh-$ver-$(date +%Y%m%d%H%M%S)"
+bk="$BACKUP/wazuh-$ver-$(date +%Y%m%d%H%M%S)-$$"
 rev=$(sed -n 's/^ *"revision": *"\([^"]*\)".*/\1/p' "$P/package.json" 2>/dev/null | head -1)
 systemctl stop "$SERVICE" 2>/dev/null
 cp -a "$P" "$bk" || { systemctl start "$SERVICE"; fail "cannot back up the plugin"; }
 rollback() {
-    rm -rf "$P"; cp -a "$bk" "$P"; systemctl start "$SERVICE"
-    fail "$1: the standard plugin was put back ($bk)"
+    rm -rf "$P"
+    if cp -a "$bk" "$P"; then
+        ! command -v restorecon >/dev/null 2>&1 || restorecon -R "$P" >/dev/null 2>&1 || say "restorecon failed on $P after the rollback"
+        systemctl start "$SERVICE"
+        fail "$1: the standard plugin was put back ($bk)"
+    fi
+    systemctl start "$SERVICE" 2>/dev/null
+    fail "$1: AND THE ROLLBACK COPY FAILED: restore $P from $bk by hand"
 }
 if [ "$mode" = exact ]; then
     # the platform's tool runs as the dashboard user, which cannot read the root-only store: it gets a copy
     # of the zip that was just verified, in a folder only that user can read
     X=$(mktemp -d) || rollback "cannot create a temporary folder"
     cp "$zip" "$X/wazuh.zip" && chown -R "$DASH_USER": "$X" && chmod 700 "$X" || { rm -rf "$X"; rollback "cannot prepare the zip for the installer"; }
-    run "$TOOL" remove wazuh >/dev/null 2>&1 || { rm -rf "$X"; rollback "remove failed"; }
-    run "$TOOL" install "file://$X/wazuh.zip" >/dev/null 2>&1 || { rm -rf "$X"; rollback "install failed"; }
+    run "$TOOL" remove wazuh >>"$LOG" 2>&1 || { rm -rf "$X"; rollback "remove failed"; }
+    run "$TOOL" install "file://$X/wazuh.zip" >>"$LOG" 2>&1 || { rm -rf "$X"; rollback "install failed"; }
     rm -rf "$X"
-    ! command -v restorecon >/dev/null 2>&1 || restorecon -R "$P" >/dev/null 2>&1 || true
+    ! command -v restorecon >/dev/null 2>&1 || restorecon -R "$P" >/dev/null 2>&1 || say "restorecon failed on $P: check SELinux labels"
 else
     T=$(mktemp -d) || rollback "cannot create a temporary folder"
     unzip -q "$zip" -d "$T" || { rm -rf "$T"; rollback "cannot unzip $zip"; }
@@ -140,12 +158,17 @@ else
     sed -i "0,/\"version\": *\"[^\"]*\"/s//\"version\": \"$ver\"/; 0,/\"revision\": *\"[^\"]*\"/s//\"revision\": \"${rev:-00}\"/" "$N/package.json"
     rm -rf "$P" && mv "$N" "$P" && chown -R "$DASH_USER": "$P" && chmod -R go-w "$P" || { rm -rf "$T"; rollback "cannot put the plugin in place"; }
     # mv keeps the SELinux label of /tmp: give the files the label that belongs to this path
-    ! command -v restorecon >/dev/null 2>&1 || restorecon -R "$P" >/dev/null 2>&1 || true
+    ! command -v restorecon >/dev/null 2>&1 || restorecon -R "$P" >/dev/null 2>&1 || say "restorecon failed on $P: check SELinux labels"
     rm -rf "$T"
 fi
 grep -rqF -- "$MARKER" "$P/target/public" 2>/dev/null || rollback "the custom code is not in the new plugin"
 systemctl start "$SERVICE" || rollback "the dashboard did not start"
-sleep "${CISCAT_DP_WAIT:-5}"
+# a Type=simple service is "active" at once: it must stay active while the plugins load
+w=${CISCAT_DP_WAIT:-45}
+while [ "$w" -gt 0 ]; do
+    systemctl is-active --quiet "$SERVICE" || rollback "the dashboard stopped within ${CISCAT_DP_WAIT:-45} seconds of the start"
+    sleep 1; w=$((w - 1))
+done
 systemctl is-active --quiet "$SERVICE" || rollback "the dashboard is not running"
 say "APPLIED custom plugin ($mode) for $ver from the $(basename "$dir") build (sha256 $have); previous plugin kept in $bk"
 ls -dt "$BACKUP"/wazuh-* 2>/dev/null | tail -n +4 | xargs -r rm -rf

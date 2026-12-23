@@ -104,3 +104,6 @@ pyvenv.cfg
 
 # Sample data cli logs
 scripts/sample-data/logs
+
+# tools/dashboard-custom-plugin/build holds scripts and patches that must be tracked
+!tools/dashboard-custom-plugin/build/

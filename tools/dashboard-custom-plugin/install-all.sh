@@ -10,6 +10,7 @@ cd "$(dirname "$0")"
 B=builds; [ -d "$B" ] || B=releases      # the bundle has builds/, the repository folder has releases/
 [ "$(id -u)" = 0 ] || { echo "run as root" >&2; exit 1; }
 rpm -q wazuh-dashboard >/dev/null 2>&1 || { echo "wazuh-dashboard is not installed on this host" >&2; exit 1; }
+echo "   Compare the sha256 values printed below with the ones you were given separately (the checksum files in the bundle only detect damage)."
 echo "== 1/3 builds -> /opt/ciscat/dashboard-plugins"
 install -d -m 0700 /opt/ciscat/dashboard-plugins
 n=0
@@ -21,7 +22,7 @@ for d in "$B"/*/; do
     install -m 600 "$d/wazuh-$v.zip" "$s/wazuh.zip"
     install -m 600 "$d/stock-$v.sha256" "$s/stock.sha256"
     ( cd "$s" && sha256sum wazuh.zip > wazuh.zip.sha256 && chmod 600 wazuh.zip.sha256 )
-    echo "   $v ok"; n=$((n + 1))
+    echo "   $v ok  sha256 $(sha256sum "$d/wazuh-$v.zip" | cut -d" " -f1)"; n=$((n + 1))
 done
 [ "$n" -gt 0 ] || { echo "no build found in $B/" >&2; exit 1; }
 echo "== 2/3 hook, dnf trigger, plugin for the installed version ($(rpm -q --qf '%{VERSION}' wazuh-dashboard))"
