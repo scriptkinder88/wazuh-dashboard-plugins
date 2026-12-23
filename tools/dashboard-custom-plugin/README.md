@@ -1,0 +1,78 @@
+# Dashboard custom plugin: keep the customised screens across Wazuh 4.x updates
+
+Wazuh dashboard updates replace the `wazuh` plugin with the standard one, which removes the custom
+screens (FIM "Manage" tab, SCA "CIS-CAT" tab, multi-server reports, groups, configuration, theme).
+This folder keeps them across `dnf update wazuh-dashboard` without downloading anything at update time.
+
+Two parts:
+
+| Part | What it is | Survives an update |
+| --- | --- | --- |
+| Custom plugin `wazuh` | the standard plugin plus the custom changes (`build/custom.patch`), built per Wazuh version | put back by a dnf post-transaction hook |
+| App `wazuhCustomTabs` ("Custom tools" menu) | CIS-CAT management (exclusions, schedule, status, coverage trend) and FIM rules, as a separate plugin | yes, no package owns it |
+
+## Install on the dashboard server (one command, root)
+
+Take a release folder (`releases/<version>/`, one per Wazuh version) together with the three
+installer scripts, then:
+
+```bash
+bash install-all.sh        # reads the builds from ./builds/<version>/ (bundle) or ./releases/<version>/ (this folder)
+```
+
+`docs/INSTALL.txt` has the step-by-step form. The bundle layout expected by `install-all.sh`:
+
+```
+bundle/
+  install-all.sh  install-offline.sh  install-wazuh-custom-tabs.sh
+  builds/<version>/wazuh-<version>.zip  wazuh-<version>.zip.sha256  stock-<version>.sha256
+```
+
+(`releases/` of this folder is that `builds/` folder.)
+
+## What happens on every update
+
+`install-offline.sh` installs `hook/ciscat-dashboard-plugin-reapply.sh` and a dnf
+`post-transaction-actions` entry (`wazuh-dashboard:in:<hook>`). After wazuh-dashboard is installed,
+upgraded, downgraded or reinstalled the hook:
+
+1. exact: a build for the installed version is in `/opt/ciscat/dashboard-plugins/<version>/` ->
+   installed with the platform's own plugin tool, as the dashboard user, from a verified copy;
+2. compat: no build for it -> the newest older build of the same x.y line is used, its version label
+   rewritten. The standard plugin dnf just installed is first compared with the fingerprint
+   (`stock.sha256`, made by `hook/ciscat-dashboard-plugin-fingerprint.sh`) and the differences are
+   logged. `COMPAT=warn` (default) applies anyway, `strict` only when no code file differs, `off` never;
+3. on any failure the standard plugin is restored. The hook never fails the package update.
+
+Settings: `/etc/ciscat-dashboard-plugin.conf` (`COMPAT`, `STORE`, `MARKER`, `DASH_DIR`, `DASH_USER`,
+`SERVICE`). Log: `/var/log/ciscat-dashboard-plugin.log`. Check: `ciscat-dashboard-plugin-reapply.sh --check`.
+Files are relabelled with `restorecon` where SELinux is present. `dnf remove wazuh-dashboard` deletes
+the plugin folders (package behaviour); installing the package again restores the plugin through the hook,
+the app is restored by running `install-wazuh-custom-tabs.sh`.
+
+## Building the plugin for a new Wazuh version
+
+On a Linux build host that is not root (about 25 minutes, 14 GB RAM, 25 GB disk), with the Node line the
+platform asks for (`.nvmrc` of `wazuh/wazuh-dashboard` at that tag; 4.14.10 needs 18, 4.14.12 needs 22):
+
+```bash
+build/restore-custom-plugin.sh v4.14.13 --patch build/custom.patch --base-tag v4.14.10 \
+    --workdir /path/work --app app/wazuh-custom-tabs
+```
+
+It takes the upstream tag, applies the custom patch (`build/make-custom-branch.sh`, exit 2 when a person
+must resolve a conflict), builds the standard and the custom plugin with the platform's own build and
+writes `out/<version>/wazuh-<version>.zip`, `.zip.sha256`, `stock-<version>.sha256`.
+The patch applies without help to 4.14.6 - 4.14.12; older tags have conflicts.
+
+## Tests
+
+* `e2e/`: a stand-in manager (`manager.py`) that stores the CIS-CAT lists as files and answers the Wazuh
+  API calls the dashboard and the bridge scheduler make, plus Playwright scripts (`e2e/gui/`) that click
+  through every tab and button of the app and read what each button wrote.
+  Flow checked: button -> list file on the manager -> `ciscat-scheduler.py` -> `ciscat-fleet.py` ->
+  active-response orders to the agents (800 agents: 784 active reached in 4 waves of 200).
+* `app/wazuh-custom-tabs`: jest suites (`public/**/*.test.tsx`, `common/**/*.test.ts`).
+
+Verified on real wazuh-dashboard 4.14.10 and 4.14.12 packages with the real service under systemd:
+install, upgrade, reinstall, downgrade, and updates started by dnf-automatic, cron and at.

@@ -1,0 +1,10 @@
+{
+  "name": "wazuh-custom-tabs",
+  "version": "1.0.0",
+  "description": "Custom Wazuh tabs (CIS-CAT management, FIM rules) as a separate app, independent from the wazuh plugin build",
+  "private": true,
+  "scripts": {
+    "build": "yarn plugin-helpers build --opensearch-dashboards-version=$OPENSEARCH_DASHBOARDS_VERSION",
+    "plugin-helpers": "node ../../scripts/plugin_helpers"
+  }
+}

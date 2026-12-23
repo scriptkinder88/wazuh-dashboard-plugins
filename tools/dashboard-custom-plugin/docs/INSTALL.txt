@@ -1,0 +1,34 @@
+Wazuh dashboard custom plugin + "Custom tools" app  -  install on the Wazuh dashboard server (root)
+Nothing is downloaded from anywhere: everything is in this folder.
+
+ONE COMMAND (does steps 1-4 below):
+     tar xzf wazuh-custom-4.14.10-bundle.tgz && bash wazuh-custom-4.14.10/install-all.sh
+
+Step by step:
+
+1) check the files
+     cd <this folder> && ( cd releases/4.14.10 && sha256sum -c wazuh-4.14.10.zip.sha256 )
+
+2) put the builds in the store (4.14.10 is the one in use; 4.14.12 is optional, for the next update)
+     for V in 4.14.10 4.14.12; do
+       S=/opt/ciscat/dashboard-plugins/$V
+       install -d -m 0700 /opt/ciscat/dashboard-plugins $S
+       install -m 600 builds/$V/wazuh-$V.zip     $S/wazuh.zip
+       install -m 600 builds/$V/stock-$V.sha256  $S/stock.sha256
+       ( cd $S && sha256sum wazuh.zip > wazuh.zip.sha256 && chmod 600 wazuh.zip.sha256 )
+     done
+
+3) hook + dnf trigger; applies the plugin now for the installed version
+     bash install-offline.sh
+     /usr/local/sbin/ciscat-dashboard-plugin-reapply.sh --check
+     tail -3 /var/log/ciscat-dashboard-plugin.log      # APPLIED custom plugin (exact) for <version>
+
+4) the "Custom tools" app (own menu entry; survives updates). Restarts the dashboard.
+     bash install-wazuh-custom-tabs.sh
+     bash install-wazuh-custom-tabs.sh --check
+
+After that every "dnf update wazuh-dashboard" puts the custom plugin back by itself:
+the build for the new version if it is in the store, otherwise the newest older build of the same 4.x line
+(differences with the standard plugin are written to /var/log/ciscat-dashboard-plugin.log; COMPAT=strict|off in
+/etc/ciscat-dashboard-plugin.conf changes that). Remove with: dnf remove wazuh-dashboard deletes the plugin
+folders; reinstall the package and the hook puts the plugin back (reinstall the app with step 4).
