@@ -4,7 +4,7 @@ import { setCore } from './shims/services';
 // Same group the Wazuh menu uses for endpoint tools; a separate id keeps this plugin standalone.
 const CATEGORY = {
   id: 'wz-category-custom-tabs',
-  label: 'Custom tools',
+  label: 'Advanced tools',
   order: 900,
   euiIconType: 'wrench',
 };

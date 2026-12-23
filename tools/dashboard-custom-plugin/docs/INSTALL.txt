@@ -1,4 +1,4 @@
-Wazuh dashboard custom plugin + "Custom tools" app  -  install on the Wazuh dashboard server (root)
+Wazuh dashboard custom plugin + "Advanced tools" app  -  install on the Wazuh dashboard server (root)
 Nothing is downloaded from anywhere: everything is in this folder.
 
 ONE COMMAND (does steps 1-4 below):
@@ -23,7 +23,7 @@ Step by step:
      /usr/local/sbin/ciscat-dashboard-plugin-reapply.sh --check
      tail -3 /var/log/ciscat-dashboard-plugin.log      # APPLIED custom plugin (exact) for <version>
 
-4) the "Custom tools" app (own menu entry; survives updates). Restarts the dashboard.
+4) the "Advanced tools" app (own menu entry; survives updates). Restarts the dashboard.
      bash install-wazuh-custom-tabs.sh
      bash install-wazuh-custom-tabs.sh --check
 

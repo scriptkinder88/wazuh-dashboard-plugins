@@ -25,7 +25,7 @@ const App = () => {
     <EuiPage>
       <EuiPageBody>
         <EuiTitle size='m'>
-          <h1>Custom tabs</h1>
+          <h1>Advanced tools</h1>
         </EuiTitle>
         <EuiTabs>
           {TABS.map(t => (

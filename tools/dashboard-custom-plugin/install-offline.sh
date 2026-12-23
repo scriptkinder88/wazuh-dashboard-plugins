@@ -56,8 +56,8 @@ P="$DASH_DIR/plugins/wazuh"; TOOL="$DASH_DIR/bin/opensearch-dashboards-plugin"
 if [ "${1:-}" = "--check" ]; then          # read-only verification
     rc=0
     echo "dashboard version:   $ver"
-    if grep -rqF -- "$MARKER" "$P/target/public" 2>/dev/null; then echo "custom tabs in bundle: YES"
-    else echo "custom tabs in bundle: NO"; rc=1; fi
+    if grep -rqF -- "$MARKER" "$P/target/public" 2>/dev/null; then echo "custom code in bundle: YES"
+    else echo "custom code in bundle: NO"; rc=1; fi
     if systemctl is-active --quiet "$SERVICE"; then echo "service $SERVICE:   running"
     else echo "service $SERVICE:   NOT running"; rc=1; fi
     echo "hook:                $(ls /etc/dnf/plugins/post-transaction-actions.d/ciscat-dashboard-plugin.action 2>/dev/null || echo MISSING)"

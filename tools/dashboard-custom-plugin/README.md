@@ -9,7 +9,7 @@ Two parts:
 | Part | What it is | Survives an update |
 | --- | --- | --- |
 | Custom plugin `wazuh` | the standard plugin plus the custom changes (`build/custom.patch`), built per Wazuh version | put back by a dnf post-transaction hook |
-| App `wazuhCustomTabs` ("Custom tools" menu) | CIS-CAT management (exclusions, schedule, status, coverage trend) and FIM rules, as a separate plugin | yes, no package owns it |
+| App `wazuhCustomTabs` ("Advanced tools" menu) | CIS-CAT management (exclusions, schedule, status, coverage trend) and FIM rules, as a separate plugin | yes, no package owns it |
 
 ## Install on the dashboard server (one command, root)
 

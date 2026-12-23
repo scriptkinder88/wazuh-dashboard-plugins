@@ -5,7 +5,7 @@
 # --base-tag), compiles the STANDARD and the CUSTOM plugin with the platform's own build, and writes in
 # <workdir>/out/<version>/ the three files to publish in the repository the dashboards read from:
 #   wazuh-<version>.zip   wazuh-<version>.zip.sha256   stock-<version>.sha256
-# With --app DIR (source of the Custom tools app) it also writes wazuhCustomTabs.zip (any-version manifest).
+# With --app DIR (source of the Advanced tools app) it also writes wazuhCustomTabs.zip (any-version manifest).
 # Needs a Linux host, NOT root: git, node as the platform's .nvmrc says, yarn 1, python3, zip/unzip,
 # 14 GB RAM, 25 GB disk, access to github.com, the npm registry and nodejs.org. About 25 minutes the first time.
 # Stops (exit 2) when the patch needs a person: it lists the files. Nothing is pushed anywhere.
@@ -66,7 +66,7 @@ build() {   # <plugin source folder> <zip name>
 log "standard plugin $VER"; build "$W/stock" "$W/stock-$VER.zip"
 log "custom plugin $VER";   build "$W/custom" "$OUT/wazuh-$VER.zip"
 if [ -n "$APP" ]; then
-    log "Custom tools app"
+    log "Advanced tools app"
     rm -rf "osd-$VER/plugins/wazuh-custom-tabs"; cp -a "$APP" "osd-$VER/plugins/wazuh-custom-tabs"
     ( cd "osd-$VER/plugins/wazuh-custom-tabs" && OPENSEARCH_DASHBOARDS_VERSION=$OSDV yarn build > "$W/build-app.log" 2>&1 ) || { echo "app build failed, see $W/build-app.log" >&2; exit 1; }
     rm -rf "$W/app-x" && mkdir "$W/app-x" && unzip -q "osd-$VER/plugins/wazuh-custom-tabs/build/wazuhCustomTabs-$OSDV.zip" -d "$W/app-x"

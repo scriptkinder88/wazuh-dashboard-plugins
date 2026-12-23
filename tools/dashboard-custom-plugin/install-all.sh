@@ -3,7 +3,7 @@
 #   tar xzf wazuh-custom-4.14.10-bundle.tgz && bash wazuh-custom-4.14.10/install-all.sh
 # 1. checks every build in builds/ against its checksum and puts it in the store
 # 2. installs the post-update hook and the dnf trigger, and applies the plugin for the installed version
-# 3. installs the "Custom tools" app (restarts the dashboard)
+# 3. installs the "Advanced tools" app (restarts the dashboard)
 # Nothing is downloaded, except the dnf plugin "post-transaction-actions" when it is missing (your normal repositories).
 set -eu
 cd "$(dirname "$0")"
@@ -27,7 +27,7 @@ done
 [ "$n" -gt 0 ] || { echo "no build found in $B/" >&2; exit 1; }
 echo "== 2/3 hook, dnf trigger, plugin for the installed version ($(rpm -q --qf '%{VERSION}' wazuh-dashboard))"
 bash install-offline.sh
-echo "== 3/3 Custom tools app"
+echo "== 3/3 Advanced tools app"
 bash install-wazuh-custom-tabs.sh
 echo "== done. Log: /var/log/ciscat-dashboard-plugin.log"
 tail -2 /var/log/ciscat-dashboard-plugin.log
