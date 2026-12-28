@@ -14,6 +14,7 @@ export interface ScaReportResult {
 export const requestScaReport = async (
   agentIds: string[],
   details: boolean,
+  ciscat?: { policies: string[] },
 ): Promise<ScaReportResult> => {
   const ids = [...new Set(agentIds)];
   if (!ids.length) throw new Error('Select at least one server');
@@ -22,7 +23,12 @@ export const requestScaReport = async (
   }
   const apiId = await prepareApi();
   const { blob, headers } = await postForFile('/api/wazuh-custom-tabs/reports/sca', {
-    body: JSON.stringify({ agents: ids, apiId, details }),
+    body: JSON.stringify({
+      agents: ids,
+      apiId,
+      details,
+      ...(ciscat ? { ciscatOnly: true, policies: ciscat.policies } : {}),
+    }),
   });
   const [included, asked] = String(headers.get('x-sca-report-agents') || '')
     .split('/')
@@ -32,7 +38,7 @@ export const requestScaReport = async (
     blob,
     included: Number.isFinite(included) ? included : ids.length,
     asked: Number.isFinite(asked) ? asked : ids.length,
-    filename: `sca-report-${stamp}.pdf`,
+    filename: `${ciscat ? 'ciscat' : 'sca'}-report-${stamp}.pdf`,
   };
 };
 

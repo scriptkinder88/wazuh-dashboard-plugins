@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   EuiButton,
   EuiCallOut,
   EuiCheckbox,
+  EuiComboBox,
   EuiFlexGroup,
   EuiFlexItem,
   EuiSpacer,
@@ -12,6 +13,7 @@ import { SCA_REPORT_MAX_AGENTS } from '../../../common/sca/report-limits';
 import { fetchAllAgents } from '../../services/wazuh-inventory';
 import { AgentSelectTable } from '../common/agent-select-table';
 import { downloadBlob, requestScaReport } from './lib/sca-report-api';
+import { readCiscatPolicyIds } from './lib/ciscat-policies';
 
 interface Agent {
   id: string;
@@ -27,6 +29,8 @@ export const ScaReport = () => {
   const [agents, setAgents] = useState<Agent[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [details, setDetails] = useState(false);
+  const [ciscatOnly, setCiscatOnly] = useState(false);
+  const [groups, setGroups] = useState<Array<{ label: string }>>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -42,13 +46,29 @@ export const ScaReport = () => {
   }, []);
 
   const tooMany = selected.size > SCA_REPORT_MAX_AGENTS;
+  const groupOptions = useMemo(
+    () =>
+      [...new Set(agents.flatMap(a => a.group || []))]
+        .sort((a, b) => a.localeCompare(b))
+        .map(label => ({ label })),
+    [agents],
+  );
+  // every agent of the chosen groups joins the selection (it can be refined in the table below)
+  const addGroups = () => {
+    const names = new Set(groups.map(g => g.label));
+    setSelected(new Set([...selected, ...agents.filter(a => (a.group || []).some(g => names.has(g))).map(a => a.id)]));
+  };
 
   const generate = async () => {
     setBusy(true);
     setError('');
     setNotice('');
     try {
-      const result = await requestScaReport([...selected], details);
+      const result = await requestScaReport(
+        [...selected],
+        details,
+        ciscatOnly ? { policies: await readCiscatPolicyIds() } : undefined,
+      );
       downloadBlob(result.blob, result.filename);
       setNotice(
         result.included < result.asked
@@ -83,7 +103,34 @@ export const ScaReport = () => {
           <EuiSpacer size='m' />
         </>
       )}
-      <EuiFlexGroup alignItems='center' gutterSize='l' responsive={false}>
+      <EuiFlexGroup alignItems='center' gutterSize='m' wrap responsive={false}>
+        <EuiFlexItem style={{ minWidth: 260, maxWidth: 520 }}>
+          <EuiComboBox
+            fullWidth
+            placeholder='Select servers by group'
+            options={groupOptions}
+            selectedOptions={groups}
+            onChange={setGroups}
+            data-test-subj='sca-report-groups'
+          />
+        </EuiFlexItem>
+        <EuiFlexItem grow={false}>
+          <EuiButton size='s' isDisabled={!groups.length} onClick={addGroups} data-test-subj='sca-report-add-groups'>
+            Add their servers
+          </EuiButton>
+        </EuiFlexItem>
+      </EuiFlexGroup>
+      <EuiSpacer size='m' />
+      <EuiFlexGroup alignItems='center' gutterSize='l' wrap responsive={false}>
+        <EuiFlexItem grow={false}>
+          <EuiCheckbox
+            id='sca-report-ciscat'
+            label='CIS-CAT results only'
+            checked={ciscatOnly}
+            onChange={e => setCiscatOnly(e.target.checked)}
+            data-test-subj='sca-report-ciscat'
+          />
+        </EuiFlexItem>
         <EuiFlexItem grow={false}>
           <EuiCheckbox
             id='sca-report-details'
@@ -102,7 +149,7 @@ export const ScaReport = () => {
             onClick={generate}
             data-test-subj='sca-report-generate'
           >
-            Generate PDF ({selected.size} selected)
+            {ciscatOnly ? 'Generate CIS-CAT PDF' : 'Generate PDF'} ({selected.size} selected)
           </EuiButton>
         </EuiFlexItem>
         {tooMany && (

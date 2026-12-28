@@ -113,6 +113,8 @@ export interface ScaPolicySummary {
   agentId: string;
   policyKey: string;
   policy: string;
+  /** Policy id when the source knows it (the key can be the name). */
+  policyId?: string;
   totalChecks: number | null;
   passed: number;
   failed: number;

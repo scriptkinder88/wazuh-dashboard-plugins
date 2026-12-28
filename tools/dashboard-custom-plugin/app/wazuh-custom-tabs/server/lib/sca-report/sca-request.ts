@@ -283,6 +283,7 @@ export async function getLatestScaPolicySummaries(
         policyKey,
         policy:
           source?.data?.sca?.policy || source?.data?.sca?.name || policyKey,
+        policyId: source?.data?.sca?.policy_id ? String(source.data.sca.policy_id) : undefined,
         totalChecks: Number.isFinite(parsedTotalChecks)
           ? parsedTotalChecks
           : null,

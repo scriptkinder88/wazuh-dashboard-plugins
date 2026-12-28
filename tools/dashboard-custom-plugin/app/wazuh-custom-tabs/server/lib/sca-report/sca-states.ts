@@ -155,6 +155,7 @@ export const createStatesSource = (context: ScaSearchContext): ScaSource => ({
           agentId,
           policyKey,
           policy: policyKey,
+          policyId: bucket.policy_id?.buckets?.[0]?.key ? String(bucket.policy_id.buckets[0].key) : undefined,
           totalChecks: total,
           passed,
           failed,

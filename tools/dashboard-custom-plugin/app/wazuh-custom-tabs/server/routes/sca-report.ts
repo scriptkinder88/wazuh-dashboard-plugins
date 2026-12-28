@@ -16,6 +16,7 @@ import {
   filterAuthorizedAgentIds,
   ScaReportAgentsError,
 } from '../lib/sca-report/sca-authorized-agents';
+import { filterSourcePolicies, policyMatcher } from '../lib/sca-report/policy-filter';
 import type { ScaSearchContext, ScaSource } from '../lib/sca-report/sca-types';
 
 export const ALERTS_PATTERN = 'wazuh-alerts-*';
@@ -51,26 +52,32 @@ export const registerScaReportRoute = (router: IRouter, logger: Logger) => {
           agents: schema.arrayOf(agentId, { minSize: 1, maxSize: SCA_REPORT_MAX_AGENTS }),
           apiId: apiIdSchema,
           details: schema.boolean({ defaultValue: false }),
+          // CIS-CAT report: only the policies of the CIS-CAT bridge (ids when known, else by name)
+          ciscatOnly: schema.boolean({ defaultValue: false }),
+          policies: schema.arrayOf(schema.string({ maxLength: 128 }), { maxSize: 200, defaultValue: [] }),
         }),
       },
     },
     async (context, request, response) => {
-      const { agents, apiId, details } = request.body;
+      const { agents, apiId, details, ciscatOnly, policies } = request.body;
       try {
         const authorized = await filterAuthorizedAgentIds(context as any, agents, apiId);
-        const source = await pickSource(context as any);
+        const baseSource = await pickSource(context as any);
+        const source = ciscatOnly
+          ? filterSourcePolicies(baseSource, policyMatcher(policies))
+          : baseSource;
         const printer = new ReportPrinter(logger as any, {
           header: 'Security configuration assessment',
           footer: `Generated ${new Date().toISOString().slice(0, 10)}`,
         });
-        printer.addContentWithNewLine({ text: 'SCA report', style: 'h1' });
+        printer.addContentWithNewLine({ text: ciscatOnly ? 'CIS-CAT report' : 'SCA report', style: 'h1' });
         await addScaChecksFromSource(source, printer, authorized, { details });
         const pdf = await printer.print();
         return response.ok({
           body: pdf,
           headers: {
             'content-type': 'application/pdf',
-            'content-disposition': 'attachment; filename="sca-report.pdf"',
+            'content-disposition': `attachment; filename="${ciscatOnly ? 'ciscat' : 'sca'}-report.pdf"`,
             'cache-control': 'no-store',
             // how many of the asked agents the user could read, so the page can say it
             'x-sca-report-agents': `${authorized.length}/${agents.length}`,

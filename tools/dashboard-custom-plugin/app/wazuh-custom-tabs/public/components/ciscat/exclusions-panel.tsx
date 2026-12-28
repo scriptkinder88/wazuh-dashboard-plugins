@@ -327,7 +327,7 @@ export const ExclusionsPanel = ({ data, user, onSaved }: Props) => {
         </>
       )}
       <EuiSpacer size='m' />
-      <EuiFlexGroup gutterSize='l' responsive={false}>
+      <EuiFlexGroup gutterSize='l' responsive={false} wrap>
         <EuiFlexItem grow={false}>
           <EuiStat
             title={stats.applicable}

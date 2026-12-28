@@ -39,6 +39,15 @@ class H(BaseHTTPRequestHandler):
                 if os.path.exists(fp) and q.get('overwrite', 'false') != 'true': return self._send(400, b'{"error":1,"message":"exists"}')
                 open(fp, 'wb').write(data)
                 return self._send(200, json.dumps({'error': 0, 'data': {'affected_items': [name], 'total_affected_items': 1, 'total_failed_items': 0, 'failed_items': []}}).encode())
+        if self.command == 'GET' and p.startswith('/agents/') and p.endswith('/config/syscheck/syscheck'):
+            aid = p.split('/')[2]
+            if aid not in agents: return self._send(404, json.dumps({'error': 1, 'message': 'no agent'}).encode())
+            # what the agent runs: the stock directories plus the group's agent.conf directories
+            conf = ''.join(fake.confs.get(g, '') for g in agents[aid]['group'])
+            import re as _re
+            dirs = [{'opts': ['check_all'], 'path': d.strip()} for d in _re.findall(r'<directories[^>]*>([^<]+)</directories>', conf) for d in d.split(',')] or [{'opts': ['check_all'], 'path': '/etc'}]
+            ign = [i.strip() for i in _re.findall(r'<ignore[^>]*>([^<]+)</ignore>', conf)]
+            return self._send(200, json.dumps({'error': 0, 'data': {'affected_items': [{'syscheck': {'directories': dirs, 'ignore': ign, 'frequency': 43200}}], 'total_affected_items': 1, 'total_failed_items': 0, 'failed_items': []}}).encode())
         if p == '/agents/group' and self.command in ('PUT', 'DELETE'):
             # bulk add / remove of agents to a group, as the Wazuh API does it (partial failures included)
             g = q.get('group_id', ''); ids = [i for i in q.get('agents_list', '').split(',') if i]
@@ -54,7 +63,8 @@ class H(BaseHTTPRequestHandler):
                 'data': {'affected_items': affected, 'total_affected_items': len(affected), 'failed_items': failed, 'total_failed_items': len(missing)}}).encode())
         if p in ('/agents', '/groups') or p.startswith(('/groups/', '/agents/')) or p == '/active-response' or p.startswith('/sca/'):
             try:
-                body = json.loads(data) if data else None
+                ctype = self.headers.get('Content-Type', '')
+                body = (data.decode() if 'xml' in ctype else json.loads(data)) if data else None
                 out, raw = fake.handle(self.command, p, q, body)
                 if p == '/agents' and 'id!=000' in q.get('q', '') and isinstance(out, dict):
                     out['affected_items'] = [a for a in out['affected_items'] if a['id'] != '000']; out['total_affected_items'] = len(out['affected_items'])
