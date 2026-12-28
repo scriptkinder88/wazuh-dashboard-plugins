@@ -30,6 +30,17 @@ bundle/
 
 (`releases/` of this folder is that `builds/` folder.)
 
+## One file for the server
+
+```bash
+bash make-selfextracting.sh wazuh-dashboard-custom.sh 4.14.10 4.14.11 4.14.12   # on any host with this folder
+bash wazuh-dashboard-custom.sh            # on the dashboard server, as root: install or update
+bash wazuh-dashboard-custom.sh --check    # verify only
+```
+
+The file holds the installers, the app and the builds of the given versions, checks its own SHA-256, unpacks
+into a private folder under `/opt` (never a home folder) and removes it at the end.
+
 ## What happens on every update
 
 `install-offline.sh` installs `hook/ciscat-dashboard-plugin-reapply.sh` and a dnf
