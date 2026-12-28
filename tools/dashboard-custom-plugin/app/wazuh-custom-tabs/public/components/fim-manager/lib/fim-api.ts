@@ -3,6 +3,8 @@
  * the configuration active on an agent, and the version history kept in the
  * fim-history list. Nothing runs on the manager besides the Wazuh API.
  */
+import { getCapabilities, searchIndexer } from '../../../services/indexer-client';
+import { parsePathTest, pathTestQuery } from './fim-indexer';
 import { WzRequest } from '../../../shims/wz-request';
 import {
   ListRecord,
@@ -260,13 +262,43 @@ const testPathOnAgent = async (
  * How many entries of each agent's FIM inventory are under a path, and when the
  * agent last finished a scan: whether the path exists and is monitored there.
  */
-export const testPathOnAgents = (
+export const testPathOnAgents = async (
   prefix: string,
   agents: AgentInfo[],
-): Promise<PathTestResult[]> =>
-  mapLimited(agents, PATH_TEST_CONCURRENCY, agent =>
+): Promise<PathTestResult[]> => {
+  if ((await getCapabilities())['fim-files']) {
+    try {
+      return await testPathOnIndexer(prefix, agents);
+    } catch {
+      // the indexer could not be read: the manager API answers if it still serves /syscheck
+    }
+  }
+  return mapLimited(agents, PATH_TEST_CONCURRENCY, agent =>
     testPathOnAgent(prefix, agent),
   );
+};
+
+/** The same answer from the indexer (Wazuh 5.x): one search for all the agents. */
+const testPathOnIndexer = async (
+  prefix: string,
+  agents: AgentInfo[],
+): Promise<PathTestResult[]> => {
+  const stats = parsePathTest(
+    await searchIndexer(
+      'fim-files',
+      pathTestQuery(
+        prefix,
+        agents.map(a => a.id),
+      ),
+    ),
+  );
+  return agents.map(agent => {
+    const stat = stats.get(agent.id);
+    return stat
+      ? { agent, files: stat.files, more: false, lastScan: stat.lastScan }
+      : { agent, files: 0, more: false, lastScan: '' };
+  });
+};
 
 // --- history -------------------------------------------------------------------
 

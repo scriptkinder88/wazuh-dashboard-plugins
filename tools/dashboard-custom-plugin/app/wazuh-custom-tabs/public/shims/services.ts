@@ -48,3 +48,27 @@ export const postJson = async (path: string, options: { body?: string } = {}): P
   }
   return parsed;
 };
+
+/** GET with the browser's fetch, for the same reason as postJson. */
+export const getJson = async (path: string): Promise<any> => {
+  const url = need().http.basePath.prepend(path);
+  const response = await fetch(url, {
+    method: 'GET',
+    credentials: 'same-origin',
+    headers: { 'osd-xsrf': 'osd-fetch' },
+  });
+  const text = await response.text();
+  let parsed: any = text;
+  try {
+    parsed = text ? JSON.parse(text) : {};
+  } catch {
+    // not JSON: keep the raw text
+  }
+  if (!response.ok) {
+    throw Object.assign(new Error(parsed?.message || response.statusText), {
+      res: { status: response.status },
+      body: typeof parsed === 'object' ? parsed : { message: String(parsed) },
+    });
+  }
+  return parsed;
+};

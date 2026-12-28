@@ -12,10 +12,12 @@ import {
 } from '@elastic/eui';
 import { CiscatManagement } from './components/ciscat';
 import { FimManagement } from './components/fim-manager';
+import { ScaViewer } from './components/sca-viewer';
 
 const TABS = [
   { id: 'ciscat', name: 'CIS-CAT management', render: () => <CiscatManagement /> },
   { id: 'fim', name: 'FIM rules', render: () => <FimManagement /> },
+  { id: 'sca', name: 'SCA checks', render: () => <ScaViewer /> },
 ];
 
 const App = () => {
