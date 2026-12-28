@@ -11229,8 +11229,32 @@ index 0000000..507ee66
 +
 +export const fetchGroupNames = async (): Promise<string[]> =>
 +  sortedNames(await fetchAllGroups<{ name?: string }>());
+diff --git a/plugins/main/server/controllers/wazuh-api.ts b/plugins/main/server/controllers/wazuh-api.ts
+index 65b4227..97d23f1 100644
+--- a/plugins/main/server/controllers/wazuh-api.ts
++++ b/plugins/main/server/controllers/wazuh-api.ts
+@@ -633,8 +633,19 @@ export class WazuhApiCtrl {
+           response,
+         );
+       }
++
+       // when the error is an axios error the object will be always error.response.data
+       const errorMessage = extractErrorMessage(error);
++
++      if (error?.response?.status === HTTP_STATUS_CODES.FORBIDDEN) {
++        return ErrorResponse(
++          errorMessage || error,
++          error.code ? `API error: ${error.code}` : 3013,
++          HTTP_STATUS_CODES.FORBIDDEN,
++          response,
++        );
++      }
++
+       context.wazuh.logger.error(errorMessage);
+       if (devTools) {
+         return response.ok({
 diff --git a/plugins/main/server/controllers/wazuh-reporting.ts b/plugins/main/server/controllers/wazuh-reporting.ts
-index 80b573b..70086f0 100644
+index 80b573b..601e949 100644
 --- a/plugins/main/server/controllers/wazuh-reporting.ts
 +++ b/plugins/main/server/controllers/wazuh-reporting.ts
 @@ -27,6 +27,15 @@ import {
@@ -11339,7 +11363,7 @@ index 80b573b..70086f0 100644
    );
  
    /**
-@@ -1325,6 +1368,53 @@ export class WazuhReportingCtrl {
+@@ -1325,6 +1368,61 @@ export class WazuhReportingCtrl {
          `wazuh-agent-inventory-${agentID}-${this.generateReportTimestamp()}.pdf`,
      );
  
@@ -11360,8 +11384,16 @@ index 80b573b..70086f0 100644
 +            context.wazuh.logger.get('report-printer'),
 +            context.wazuh_core.configuration,
 +          );
-+          context.wazuh_core.dataPathService.createDataDirectoryIfNotExists(
-+            `downloads/reports/${context.wazuhEndpointParams.hashUsername}`,
++          createDataDirectoryIfNotExists();
++          createDirectoryIfNotExists(WAZUH_DATA_DOWNLOADS_DIRECTORY_PATH);
++          createDirectoryIfNotExists(
++            WAZUH_DATA_DOWNLOADS_REPORTS_DIRECTORY_PATH,
++          );
++          createDirectoryIfNotExists(
++            path.join(
++              WAZUH_DATA_DOWNLOADS_REPORTS_DIRECTORY_PATH,
++              context.wazuhEndpointParams.hashUsername,
++            ),
 +          );
 +          const register = await fetchExclusionRegister(context, apiId);
 +          let generatedAt;
@@ -13916,93 +13948,6 @@ index 0000000..893806f
 +  scanId?: string | number;
 +  timestamp?: string;
 +}
-diff --git a/plugins/main/server/routes/wazuh-reporting.ts b/plugins/main/server/routes/wazuh-reporting.ts
-index b6a7163..06d67c0 100644
---- a/plugins/main/server/routes/wazuh-reporting.ts
-+++ b/plugins/main/server/routes/wazuh-reporting.ts
-@@ -12,6 +12,7 @@
- import { WazuhReportingCtrl } from '../controllers';
- import { IRouter } from 'opensearch_dashboards/server';
- import { schema } from '@osd/config-schema';
-+import { SCA_REPORT_MAX_AGENTS } from '../../common/sca/report-limits';
- import {
-   MAX_VISUALIZATION_IMAGES,
-   validateVisualizationImage,
-@@ -92,7 +93,14 @@ export function WazuhReportingRoutes(router: IRouter) {
-           serverSideQuery: schema.maybe(schema.any()),
-           filters: schema.maybe(schema.any()),
-           agents: schema.maybe(
--            schema.oneOf([agentIDValidation, schema.boolean()]),
-+            schema.oneOf([
-+              agentIDValidation,
-+              schema.arrayOf(agentIDValidation, {
-+                minSize: 1,
-+                maxSize: SCA_REPORT_MAX_AGENTS,
-+              }),
-+              schema.boolean(),
-+            ]),
-           ),
-           components: schema.maybe(schema.any()),
-           searchBar: schema.maybe(schema.string()),
-@@ -106,7 +114,12 @@ export function WazuhReportingRoutes(router: IRouter) {
-             }),
-             schema.string(),
-           ]),
--          indexPatternTitle: schema.string(),
-+          indexPatternTitle: schema.maybe(schema.string()),
-+          scaOptions: schema.maybe(
-+            schema.object({
-+              details: schema.maybe(schema.boolean()),
-+            }),
-+          ),
-           apiId: schema.string(),
-         }),
-         params: schema.object({
-@@ -118,6 +131,20 @@ export function WazuhReportingRoutes(router: IRouter) {
-       ctrl.createReportsModules(context, request, response),
-   );
- 
-+  router.post(
-+    {
-+      path: '/reports/ciscat/exclusions',
-+      validate: {
-+        body: schema.object({
-+          browserTimezone: schema.string({ maxLength: 64 }),
-+          apiId: schema.string({ maxLength: 256 }),
-+        }),
-+      },
-+    },
-+    (context, request, response) =>
-+      ctrl.createReportCiscatExclusions(context, request, response),
-+  );
-+
-   router.post(
-     {
-       path: '/reports/groups/{groupID}',
-diff --git a/plugins/main/server/controllers/wazuh-api.ts b/plugins/main/server/controllers/wazuh-api.ts
-index 65b4227..97d23f1 100644
---- a/plugins/main/server/controllers/wazuh-api.ts
-+++ b/plugins/main/server/controllers/wazuh-api.ts
-@@ -633,8 +633,19 @@ export class WazuhApiCtrl {
-           response,
-         );
-       }
-+
-       // when the error is an axios error the object will be always error.response.data
-       const errorMessage = extractErrorMessage(error);
-+
-+      if (error?.response?.status === HTTP_STATUS_CODES.FORBIDDEN) {
-+        return ErrorResponse(
-+          errorMessage || error,
-+          error.code ? `API error: ${error.code}` : 3013,
-+          HTTP_STATUS_CODES.FORBIDDEN,
-+          response,
-+        );
-+      }
-+
-       context.wazuh.logger.error(errorMessage);
-       if (devTools) {
-         return response.ok({
 diff --git a/plugins/main/server/routes/wazuh-api-http-status.test.ts b/plugins/main/server/routes/wazuh-api-http-status.test.ts
 index 977cf2c..63e7469 100644
 --- a/plugins/main/server/routes/wazuh-api-http-status.test.ts
@@ -14085,3 +14030,66 @@ index 977cf2c..63e7469 100644
  describe('[endpoint] GET /api/check-api', () => {
    it.each`
      apiId        | statusCode
+diff --git a/plugins/main/server/routes/wazuh-reporting.ts b/plugins/main/server/routes/wazuh-reporting.ts
+index b6a7163..06d67c0 100644
+--- a/plugins/main/server/routes/wazuh-reporting.ts
++++ b/plugins/main/server/routes/wazuh-reporting.ts
+@@ -12,6 +12,7 @@
+ import { WazuhReportingCtrl } from '../controllers';
+ import { IRouter } from 'opensearch_dashboards/server';
+ import { schema } from '@osd/config-schema';
++import { SCA_REPORT_MAX_AGENTS } from '../../common/sca/report-limits';
+ import {
+   MAX_VISUALIZATION_IMAGES,
+   validateVisualizationImage,
+@@ -92,7 +93,14 @@ export function WazuhReportingRoutes(router: IRouter) {
+           serverSideQuery: schema.maybe(schema.any()),
+           filters: schema.maybe(schema.any()),
+           agents: schema.maybe(
+-            schema.oneOf([agentIDValidation, schema.boolean()]),
++            schema.oneOf([
++              agentIDValidation,
++              schema.arrayOf(agentIDValidation, {
++                minSize: 1,
++                maxSize: SCA_REPORT_MAX_AGENTS,
++              }),
++              schema.boolean(),
++            ]),
+           ),
+           components: schema.maybe(schema.any()),
+           searchBar: schema.maybe(schema.string()),
+@@ -106,7 +114,12 @@ export function WazuhReportingRoutes(router: IRouter) {
+             }),
+             schema.string(),
+           ]),
+-          indexPatternTitle: schema.string(),
++          indexPatternTitle: schema.maybe(schema.string()),
++          scaOptions: schema.maybe(
++            schema.object({
++              details: schema.maybe(schema.boolean()),
++            }),
++          ),
+           apiId: schema.string(),
+         }),
+         params: schema.object({
+@@ -118,6 +131,20 @@ export function WazuhReportingRoutes(router: IRouter) {
+       ctrl.createReportsModules(context, request, response),
+   );
+ 
++  router.post(
++    {
++      path: '/reports/ciscat/exclusions',
++      validate: {
++        body: schema.object({
++          browserTimezone: schema.string({ maxLength: 64 }),
++          apiId: schema.string({ maxLength: 256 }),
++        }),
++      },
++    },
++    (context, request, response) =>
++      ctrl.createReportCiscatExclusions(context, request, response),
++  );
++
+   router.post(
+     {
+       path: '/reports/groups/{groupID}',
