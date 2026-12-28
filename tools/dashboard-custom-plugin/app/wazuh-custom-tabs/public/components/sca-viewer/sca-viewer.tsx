@@ -169,7 +169,13 @@ export const ScaViewer = () => {
         );
       },
     },
-    { field: 'title', name: 'Title', sortable: true, truncateText: true },
+    {
+      field: 'title',
+      name: 'Title',
+      sortable: true,
+      // long titles wrap in their cell instead of being cut
+      render: (title: string) => <span className='wazuhCustomTabs__wrap'>{title}</span>,
+    },
     {
       field: 'result',
       name: 'Result',
@@ -181,7 +187,7 @@ export const ScaViewer = () => {
     },
     {
       name: '',
-      width: '60px',
+      width: '90px',
       render: (c: ScaCheck) => (
         <a
           role='button'
@@ -189,6 +195,7 @@ export const ScaViewer = () => {
           onClick={() => toggle(c)}
           onKeyDown={e => e.key === 'Enter' && toggle(c)}
           data-test-subj='sca-check-toggle'
+          style={{ whiteSpace: 'nowrap' }}
         >
           {expanded[c.id] ? 'Hide' : 'Details'}
         </a>

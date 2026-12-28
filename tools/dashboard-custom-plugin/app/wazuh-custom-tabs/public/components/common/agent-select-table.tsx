@@ -145,7 +145,12 @@ export const AgentSelectTable = ({
             ),
           },
           { field: 'id', name: 'ID', width: '80px', sortable: true },
-          { field: 'name', name: 'Server', sortable: true },
+          {
+            field: 'name',
+            name: 'Server',
+            sortable: true,
+            render: (name: string) => <span className='wazuhCustomTabs__wrap'>{name}</span>,
+          },
           {
             field: 'status',
             name: 'Status',
@@ -158,7 +163,9 @@ export const AgentSelectTable = ({
           {
             field: 'group',
             name: 'Groups',
-            render: (group?: string[]) => (group || []).join(', '),
+            render: (group?: string[]) => (
+              <span className='wazuhCustomTabs__wrap'>{(group || []).join(', ')}</span>
+            ),
           },
         ]}
         sorting={{ sort }}

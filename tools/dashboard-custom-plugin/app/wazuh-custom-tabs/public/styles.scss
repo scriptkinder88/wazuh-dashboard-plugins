@@ -1,0 +1,23 @@
+/*
+ * Styles of the app. Only layout, no colours: the colours come from EUI, so the pages follow the
+ * light or dark theme of the dashboard by themselves.
+ */
+
+// The rule the customised wazuh plugin added to the titles of the SCA dashboard cards, as it was.
+.sca-module-card-visualization-title {
+  margin: 0;
+  padding: 4px 8px 0;
+  line-height: 1.35;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+// The same wrapping for long texts of the app (check titles, server and group names): they wrap
+// inside their cell instead of being cut or pushing the table wider than the page.
+.wazuhCustomTabs__wrap {
+  line-height: 1.35;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
