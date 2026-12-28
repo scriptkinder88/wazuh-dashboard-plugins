@@ -3,8 +3,8 @@
 #   tar xzf wazuh-custom-4.14.10-bundle.tgz && bash wazuh-custom-4.14.10/install-all.sh
 # 1. checks every build in builds/ against its checksum and puts it in the store
 # 2. installs the post-update hook and the dnf trigger, and applies the plugin for the installed version
-# 3. installs the "Advanced tools" app (restarts the dashboard)
-# Nothing is downloaded, except the dnf plugin "post-transaction-actions" when it is missing (your normal repositories).
+# 3. installs the "Advanced tools" app
+# Nothing is downloaded and the dashboard is not restarted (unless --restart).
 set -eu
 cd "$(dirname "$0")"
 # the dashboard is NOT restarted unless asked: bash install-all.sh --restart

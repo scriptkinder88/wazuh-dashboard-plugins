@@ -18,7 +18,10 @@ Step by step:
        ( cd $S && sha256sum wazuh.zip > wazuh.zip.sha256 && chmod 600 wazuh.zip.sha256 )
      done
 
-3) hook + dnf trigger; applies the plugin now for the installed version
+3) hook + dnf trigger; applies the plugin now for the installed version.
+   Nothing is downloaded. The trigger needs the package python3-dnf-plugin-post-transaction-actions; if it is not installed the
+   installer says so and the trigger starts working when your patching brings the package. Until then, after each wazuh-dashboard
+   update run: /usr/local/sbin/ciscat-dashboard-plugin-reapply.sh
      bash install-offline.sh
      /usr/local/sbin/ciscat-dashboard-plugin-reapply.sh --check
      tail -3 /var/log/ciscat-dashboard-plugin.log      # APPLIED custom plugin (exact) for <version>

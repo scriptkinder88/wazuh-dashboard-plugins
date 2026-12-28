@@ -56,6 +56,7 @@ if [ "${1:-}" = "--check" ]; then          # read-only verification
     changed=$(stat -c %Z "$P/opensearch_dashboards.json" 2>/dev/null || echo 0)
     if [ "$changed" -gt "$started" ]; then echo "restart needed:     YES (the plugin changed after the service started: systemctl restart $SERVICE)"; else echo "restart needed:     no"; fi
     echo "hook:                $(ls /etc/dnf/plugins/post-transaction-actions.d/ciscat-dashboard-plugin.action 2>/dev/null || echo MISSING)"
+    if rpm -q python3-dnf-plugin-post-transaction-actions >/dev/null 2>&1; then echo "dnf trigger:        ACTIVE (the dnf plugin is installed)"; else echo "dnf trigger:        NOT ACTIVE: package python3-dnf-plugin-post-transaction-actions is not installed; after each wazuh-dashboard update run this script by hand"; fi
     echo "zips in store:       $(ls "$STORE"/*/wazuh.zip 2>/dev/null | sed "s#$STORE/##; s#/wazuh.zip##" | tr '\n' ' ')"
     echo "last log:            $(tail -1 "$LOG" 2>/dev/null)"
     exit $rc

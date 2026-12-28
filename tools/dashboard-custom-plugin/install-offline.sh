@@ -1,7 +1,8 @@
 #!/bin/bash
 # One-shot installer, no file to copy: writes the post-update script, its settings and the dnf trigger, then runs it.
 #   [COMPAT=warn|strict|off] bash install-offline.sh   (root)
-# Nothing is downloaded: the builds are read from /opt/ciscat/dashboard-plugins/<version>/ (put there by hand).
+# Nothing is downloaded: the builds are read from /opt/ciscat/dashboard-plugins/<version>/ (put there by hand),
+# and the dnf plugin that starts the hook is NOT installed here (see "dnf trigger" in the output).
 # The package updates themselves (dnf) are not touched.
 set -eu
 [ "$(id -u)" = 0 ] || { echo "run as root" >&2; exit 1; }
@@ -68,6 +69,7 @@ if [ "${1:-}" = "--check" ]; then          # read-only verification
     changed=$(stat -c %Z "$P/opensearch_dashboards.json" 2>/dev/null || echo 0)
     if [ "$changed" -gt "$started" ]; then echo "restart needed:     YES (the plugin changed after the service started: systemctl restart $SERVICE)"; else echo "restart needed:     no"; fi
     echo "hook:                $(ls /etc/dnf/plugins/post-transaction-actions.d/ciscat-dashboard-plugin.action 2>/dev/null || echo MISSING)"
+    if rpm -q python3-dnf-plugin-post-transaction-actions >/dev/null 2>&1; then echo "dnf trigger:        ACTIVE (the dnf plugin is installed)"; else echo "dnf trigger:        NOT ACTIVE: package python3-dnf-plugin-post-transaction-actions is not installed; after each wazuh-dashboard update run this script by hand"; fi
     echo "zips in store:       $(ls "$STORE"/*/wazuh.zip 2>/dev/null | sed "s#$STORE/##; s#/wazuh.zip##" | tr '\n' ' ')"
     echo "last log:            $(tail -1 "$LOG" 2>/dev/null)"
     exit $rc
@@ -229,7 +231,14 @@ A="$R/etc/dnf/plugins/post-transaction-actions.d/ciscat-dashboard-plugin.action"
 echo "wazuh-dashboard:in:/usr/local/sbin/ciscat-dashboard-plugin-reapply.sh" > "$A"
 chmod 0644 "$A"
 if [ -z "$R" ]; then
-    rpm -q python3-dnf-plugin-post-transaction-actions >/dev/null 2>&1 || dnf install -y python3-dnf-plugin-post-transaction-actions
+    # nothing is downloaded here: the dnf plugin that starts the hook comes with your own package patching
+    if rpm -q python3-dnf-plugin-post-transaction-actions >/dev/null 2>&1; then
+        echo "dnf trigger: active (the dnf plugin is installed)"
+    else
+        echo "dnf trigger: NOT active. Package python3-dnf-plugin-post-transaction-actions is not installed and this installer does not download anything."
+        echo "             The trigger file is in place and starts working as soon as the package is installed (for example by your patching)."
+        echo "             Until then, after each wazuh-dashboard update run: /usr/local/sbin/ciscat-dashboard-plugin-reapply.sh"
+    fi
     /usr/local/sbin/ciscat-dashboard-plugin-reapply.sh
     echo "---- log"; tail -3 /var/log/ciscat-dashboard-plugin.log 2>/dev/null
     echo "---- check"; /usr/local/sbin/ciscat-dashboard-plugin-reapply.sh --check && echo "RESULT: OK" || { echo "RESULT: FAILED (see log above)"; exit 1; }
