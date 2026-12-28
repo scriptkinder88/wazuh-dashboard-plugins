@@ -6,8 +6,9 @@
  */
 import { schema } from '@osd/config-schema';
 import type { IRouter, Logger } from 'opensearch-dashboards/server';
+import { apiIdSchema } from './validation';
 import { SCA_REPORT_MAX_AGENTS } from '../../common/sca/report-limits';
-import { ReportPrinter } from '../lib/sca-report/printer';
+import { ReportPrinter } from '../lib/report-printer';
 import { addScaChecksFromSource } from '../lib/sca-report/sca-report';
 import { createAlertsSource } from '../lib/sca-report/sca-request';
 import { createStatesSource, SCA_STATES_PATTERN } from '../lib/sca-report/sca-states';
@@ -22,7 +23,7 @@ export const ALERTS_PATTERN = 'wazuh-alerts-*';
 const agentId = schema.string({
   minLength: 3,
   maxLength: 12,
-  validate: (value: string) => (/^\d{3,}$/.test(value) ? undefined : 'digits only'),
+  validate: (value: string) => (/^\d{3,12}$/.test(value) ? undefined : 'digits only (3 to 12)'),
 });
 
 /** The states index when it has documents (Wazuh 5.x), the alerts index otherwise. */
@@ -48,7 +49,7 @@ export const registerScaReportRoute = (router: IRouter, logger: Logger) => {
       validate: {
         body: schema.object({
           agents: schema.arrayOf(agentId, { minSize: 1, maxSize: SCA_REPORT_MAX_AGENTS }),
-          apiId: schema.string({ minLength: 1, maxLength: 64 }),
+          apiId: apiIdSchema,
           details: schema.boolean({ defaultValue: false }),
         }),
       },

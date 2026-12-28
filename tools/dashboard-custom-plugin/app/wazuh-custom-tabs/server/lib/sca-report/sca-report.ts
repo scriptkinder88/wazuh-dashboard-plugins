@@ -1,4 +1,4 @@
-import { ReportPrinter } from './printer';
+import { ReportPrinter } from '../report-printer';
 import { createAlertsSource } from './sca-request';
 import {
   ScaReportOptions,

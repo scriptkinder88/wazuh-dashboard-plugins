@@ -3,7 +3,7 @@
  * with all its controls.
  */
 import { resolveCisReference } from '../../../common/sca/cis-reference';
-import { ReportPrinter } from './printer';
+import { ReportPrinter } from '../report-printer';
 import {
   PolicyCoverage,
   addResultToCounters,

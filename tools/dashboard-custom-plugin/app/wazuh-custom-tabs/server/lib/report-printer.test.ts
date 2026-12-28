@@ -1,4 +1,4 @@
-import { ReportPrinter } from './printer';
+import { ReportPrinter } from './report-printer';
 
 describe('report printer', () => {
   it('writes a real PDF with the blocks and a table', async () => {

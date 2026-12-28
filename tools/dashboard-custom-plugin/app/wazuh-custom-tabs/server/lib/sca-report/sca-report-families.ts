@@ -3,7 +3,7 @@
  * the failed controls with the servers they fail on.
  */
 import { compareCisReferences } from '../../../common/sca/cis-reference';
-import { ReportPrinter } from './printer';
+import { ReportPrinter } from '../report-printer';
 import {
   FailedControl,
   ResultCounters,

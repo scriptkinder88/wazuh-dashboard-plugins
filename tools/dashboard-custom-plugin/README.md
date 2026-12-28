@@ -9,7 +9,7 @@ Two parts:
 | Part | What it is | Survives an update |
 | --- | --- | --- |
 | Custom plugin `wazuh` | the standard plugin plus the custom changes (`build/custom.patch`), built per Wazuh version | put back by a dnf post-transaction hook |
-| App `wazuhCustomTabs` ("Advanced tools" menu) | CIS-CAT management (exclusions, schedule, status, coverage trend), FIM rules and an SCA checks viewer (CIS column) and the multi-server SCA PDF report (reads the manager API / alerts index on 4.x and the indexer on 5.x), as a separate plugin with a small read-only server part | yes, no package owns it |
+| App `wazuhCustomTabs` ("Advanced tools" menu) | CIS-CAT management (exclusions, schedule, status, coverage trend), FIM rules and an SCA checks viewer (CIS column) the multi-server SCA PDF report and the CIS-CAT exclusion register PDF (reads the manager API / alerts index on 4.x and the indexer on 5.x), as a separate plugin with a small read-only server part | yes, no package owns it |
 
 ## Install on the dashboard server (one command, root)
 

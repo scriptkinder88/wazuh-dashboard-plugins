@@ -3,7 +3,7 @@
  * and the grouped result with its outcome chart.
  */
 import { REPORTS_PRIMARY_COLOR } from '../../../common/sca/report-style';
-import { ReportPrinter } from './printer';
+import { ReportPrinter } from '../report-printer';
 import { SCA_RESULT_COLORS, buildScaDonutSvg } from './sca-report-charts';
 
 export const addExecutiveKpiRow = (

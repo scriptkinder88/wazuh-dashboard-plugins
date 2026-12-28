@@ -2,7 +2,7 @@
  * The part of the report printer the SCA report uses: content blocks, simple tables and the PDF
  * itself, built with pdfmake and its bundled Roboto font. The PDF is returned as a Buffer.
  */
-import { REPORTS_PRIMARY_COLOR } from '../../../common/sca/report-style';
+import { REPORTS_PRIMARY_COLOR } from '../../common/sca/report-style';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const PdfPrinter = require('pdfmake/src/printer');

@@ -13,7 +13,6 @@ jest.mock('./services', () => ({
 
 import { WzRequest, resetLoginState } from './wz-request';
 import { ResourcesHandler } from './lists-handler';
-import { ReportingService } from './reporting';
 import { WzButtonPermissions } from './permissions-button';
 
 const requestCalls = () => mockPost.mock.calls.filter(c => c[0] === '/api/request');
@@ -150,23 +149,6 @@ describe('ResourcesHandler("lists")', () => {
       path: '/lists/files/ciscat-status',
       body: { params: { overwrite: true }, body: 'k:v', origin: 'raw' },
     });
-  });
-});
-
-describe('ReportingService (exclusions PDF)', () => {
-  it('reports success with the file name', async () => {
-    mockPost.mockResolvedValue({ filename: 'r.pdf' });
-    expect(await new ReportingService().startCiscatExclusionsReport()).toBe(true);
-    expect(mockPost.mock.calls[0][0]).toBe('/reports/ciscat/exclusions');
-    expect(mockAddSuccess).toHaveBeenCalledWith(expect.objectContaining({ text: 'File: r.pdf' }));
-  });
-
-  it('explains that the standard wazuh plugin has no such report (404)', async () => {
-    mockPost.mockRejectedValue({ res: { status: 404 } });
-    expect(await new ReportingService().startCiscatExclusionsReport()).toBe(false);
-    expect(mockAddDanger).toHaveBeenCalledWith(
-      expect.objectContaining({ text: expect.stringContaining('standard wazuh plugin') }),
-    );
   });
 });
 
