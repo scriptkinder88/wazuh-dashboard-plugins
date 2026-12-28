@@ -13,7 +13,7 @@ export class WazuhCustomTabsPlugin implements Plugin {
   public setup(core: CoreSetup) {
     core.application.register({
       id: 'wazuh-custom-tabs',
-      title: 'CIS-CAT and FIM management',
+      title: 'CIS-CAT, FIM and SCA tools',
       order: 9000,
       category: CATEGORY,
       mount: async (params: AppMountParameters) => {
