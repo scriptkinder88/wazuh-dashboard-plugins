@@ -7,6 +7,9 @@
 # Nothing is downloaded, except the dnf plugin "post-transaction-actions" when it is missing (your normal repositories).
 set -eu
 cd "$(dirname "$0")"
+# the dashboard is NOT restarted unless asked: bash install-all.sh --restart
+case "${1:-}" in "") RESTART=no ;; --restart) RESTART=yes ;; *) echo "usage: bash install-all.sh [--restart]" >&2; exit 1 ;; esac
+export RESTART CISCAT_DP_RESTART=$RESTART
 B=builds; [ -d "$B" ] || B=releases      # the bundle has builds/, the repository folder has releases/
 [ "$(id -u)" = 0 ] || { echo "run as root" >&2; exit 1; }
 rpm -q wazuh-dashboard >/dev/null 2>&1 || { echo "wazuh-dashboard is not installed on this host" >&2; exit 1; }
@@ -31,3 +34,4 @@ echo "== 3/3 Advanced tools app"
 bash install-wazuh-custom-tabs.sh
 echo "== done. Log: /var/log/ciscat-dashboard-plugin.log"
 tail -2 /var/log/ciscat-dashboard-plugin.log
+[ "$RESTART" = yes ] || echo "== The dashboard was NOT restarted. When you are ready: systemctl restart wazuh-dashboard   (until then the running service still shows the old pages)"

@@ -5,7 +5,7 @@
 #   bash install-wazuh-custom-tabs.sh --check    only verify
 set -eu
 SHA=42285c0fa85939096865f0f77b80521f6ea9860617fc8837c2f8b8fcc752de7e
-D=${DASH_DIR:-/usr/share/wazuh-dashboard}; U=${DASH_USER:-wazuh-dashboard}; SVC=${SERVICE:-wazuh-dashboard}
+D=${DASH_DIR:-/usr/share/wazuh-dashboard}; U=${DASH_USER:-wazuh-dashboard}; SVC=${SERVICE:-wazuh-dashboard}; RESTART=${RESTART:-no}
 P="$D/plugins/wazuhCustomTabs"
 check() {
     rc=0
@@ -30,17 +30,17 @@ unzip -Z1 "$T/p.zip" | grep -qE '(^/|(^|/)\.\.(/|$))' && { echo "archive has abs
 unzip -Z "$T/p.zip" | grep -q '^l' && { echo "archive contains symbolic links" >&2; exit 1; }
 BK=/var/lib/ciscat-dashboard-plugin/backup-app; install -d -m 0700 "$BK"
 OLD=; [ ! -d "$P" ] || OLD=$(mktemp -d "$BK/wazuhCustomTabs.XXXXXX")
-restore() { rm -rf "$P"; [ -z "$OLD" ] || mv "$OLD/wazuhCustomTabs" "$P"; systemctl start "$SVC" || true; echo "FAILED: the previous app was put back" >&2; }
-echo "stopping $SVC"; systemctl stop "$SVC" || true
+restore() { rm -rf "$P"; [ -z "$OLD" ] || mv "$OLD/wazuhCustomTabs" "$P"; [ "$RESTART" = yes ] && { systemctl start "$SVC" || true; }; echo "FAILED: the previous app was put back" >&2; }
+[ "$RESTART" = yes ] && { echo "stopping $SVC"; systemctl stop "$SVC" || true; }
 [ -z "$OLD" ] || mv "$P" "$OLD/wazuhCustomTabs"
 trap restore ERR
 mv "$T/x/opensearch-dashboards/wazuhCustomTabs" "$P"
 chown -R "$U": "$P"; chmod -R go-w "$P"
 # mv keeps the SELinux label of /tmp: give the files the label that belongs to this path
 ! command -v restorecon >/dev/null 2>&1 || restorecon -R "$P" >/dev/null 2>&1 || true
-systemctl start "$SVC"
+if [ "$RESTART" = yes ]; then systemctl start "$SVC"; fi
 trap - ERR
-sleep "${WAIT:-20}"
+if [ "$RESTART" = yes ]; then sleep "${WAIT:-20}"; else echo "the dashboard was NOT restarted: restart it by hand (systemctl restart $SVC) to see the app"; fi
 check && echo "RESULT: OK (open the menu: Advanced tools > CIS-CAT and FIM management)" || { echo "RESULT: FAILED: see above; the previous copy, if any, is in /var/lib/ciscat-dashboard-plugin/backup-app" ; exit 1; }
 exit 0
 __PAYLOAD__

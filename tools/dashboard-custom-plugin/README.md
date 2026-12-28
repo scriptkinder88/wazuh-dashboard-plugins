@@ -36,10 +36,16 @@ bundle/
 bash make-selfextracting.sh wazuh-dashboard-custom.sh 4.14.10 4.14.11 4.14.12   # on any host with this folder
 bash wazuh-dashboard-custom.sh            # on the dashboard server, as root: install or update
 bash wazuh-dashboard-custom.sh --check    # verify only
+bash wazuh-dashboard-custom.sh --restart  # install and also restart the dashboard (by default it is NOT restarted)
 ```
 
 The file holds the installers, the app and the builds of the given versions, checks its own SHA-256, unpacks
 into a private folder under `/opt` (never a home folder) and removes it at the end.
+
+The installers do not restart the dashboard unless asked (`--restart`): restart it by hand with
+`systemctl restart wazuh-dashboard`. `ciscat-dashboard-plugin-reapply.sh --check` prints `restart needed: YES`
+while the running service still has the old pages. The hook run by dnf after an update keeps restarting the
+service (`RESTART=yes`); put `RESTART=no` in `/etc/ciscat-dashboard-plugin.conf` to make that manual too.
 
 ## What happens on every update
 

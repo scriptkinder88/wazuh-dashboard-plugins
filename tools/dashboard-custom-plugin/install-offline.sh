@@ -26,15 +26,17 @@ cat > "$R/usr/local/sbin/ciscat-dashboard-plugin-reapply.sh" <<'HOOK_EOF'
 #    COMPAT=warn (default) applies anyway; COMPAT=strict only when no code file differs
 #    (only the version files); COMPAT=off never.
 # Settings (optional, /etc/ciscat-dashboard-plugin.conf, KEY=value read as data):
-#   STORE MARKER DASH_DIR DASH_USER SERVICE COMPAT
+#   STORE MARKER DASH_DIR DASH_USER SERVICE COMPAT RESTART
+#   RESTART=yes (default): the hook stops and starts the dashboard around the change and rolls back if it does not stay up;
+#   RESTART=no: the dashboard is not touched, restart it by hand (the running service keeps the old pages until then).
 umask 077
 CONF="${CISCAT_DP_CONF:-/etc/ciscat-dashboard-plugin.conf}"
-STORE=/opt/ciscat/dashboard-plugins; MARKER='fim-host-'; COMPAT=warn
+STORE=/opt/ciscat/dashboard-plugins; MARKER='fim-host-'; COMPAT=warn; RESTART=yes
 DASH_DIR=/usr/share/wazuh-dashboard; DASH_USER=wazuh-dashboard; SERVICE=wazuh-dashboard
 if [ -f "$CONF" ]; then
     while IFS='=' read -r k v || [ -n "$k" ]; do
         v=${v%\"}; v=${v#\"}; v=${v%\'}; v=${v#\'}                  # KEY="value" and KEY='value' are accepted
-        case "$k" in STORE|MARKER|DASH_DIR|DASH_USER|SERVICE|COMPAT) eval "$k=\$v" ;; esac
+        case "$k" in STORE|MARKER|DASH_DIR|DASH_USER|SERVICE|COMPAT|RESTART) eval "$k=\$v" ;; esac
     done < "$CONF"
 fi
 LOG="${CISCAT_DP_LOG:-/var/log/ciscat-dashboard-plugin.log}"
@@ -45,6 +47,8 @@ fail() { say "NOT APPLIED: $*"; exit 0; }       # exit 0: the package update mus
 
 # settings that are wrong must stop the hook, not make it do something else
 case "$COMPAT" in warn|strict|off) ;; *) fail "COMPAT must be warn, strict or off (it is '$COMPAT'): nothing applied" ;; esac
+RESTART=${CISCAT_DP_RESTART:-$RESTART}
+case "$RESTART" in yes|no) ;; *) fail "RESTART must be yes or no (it is '$RESTART'): nothing applied" ;; esac
 [ -n "$MARKER" ] || fail "MARKER is empty: the check of the custom code would prove nothing"
 case "$DASH_DIR" in /|"") fail "DASH_DIR is empty or /" ;; /*) ;; *) fail "DASH_DIR must be an absolute path" ;; esac
 case "$STORE" in /|"") fail "STORE is empty or /" ;; /*) ;; *) fail "STORE must be an absolute path" ;; esac
@@ -60,6 +64,9 @@ if [ "${1:-}" = "--check" ]; then          # read-only verification
     else echo "custom code in bundle: NO"; rc=1; fi
     if systemctl is-active --quiet "$SERVICE"; then echo "service $SERVICE:   running"
     else echo "service $SERVICE:   NOT running"; rc=1; fi
+    started=$(date -d "$(systemctl show -p ActiveEnterTimestamp --value "$SERVICE" 2>/dev/null)" +%s 2>/dev/null || echo 0)
+    changed=$(stat -c %Z "$P/opensearch_dashboards.json" 2>/dev/null || echo 0)
+    if [ "$changed" -gt "$started" ]; then echo "restart needed:     YES (the plugin changed after the service started: systemctl restart $SERVICE)"; else echo "restart needed:     no"; fi
     echo "hook:                $(ls /etc/dnf/plugins/post-transaction-actions.d/ciscat-dashboard-plugin.action 2>/dev/null || echo MISSING)"
     echo "zips in store:       $(ls "$STORE"/*/wazuh.zip 2>/dev/null | sed "s#$STORE/##; s#/wazuh.zip##" | tr '\n' ' ')"
     echo "last log:            $(tail -1 "$LOG" 2>/dev/null)"
@@ -140,16 +147,18 @@ run() { runuser -u "$DASH_USER" -- "$@"; }
 mkdir -p "$BACKUP" || fail "cannot create $BACKUP"
 bk="$BACKUP/wazuh-$ver-$(date +%Y%m%d%H%M%S)-$$"
 rev=$(sed -n 's/^ *"revision": *"\([^"]*\)".*/\1/p' "$P/package.json" 2>/dev/null | head -1)
-systemctl stop "$SERVICE" 2>/dev/null
-cp -a "$P" "$bk" || { systemctl start "$SERVICE"; fail "cannot back up the plugin"; }
+svc_stop() { [ "$RESTART" = yes ] && systemctl stop "$SERVICE" 2>/dev/null; return 0; }
+svc_start() { [ "$RESTART" = yes ] || return 0; systemctl start "$SERVICE"; }
+svc_stop
+cp -a "$P" "$bk" || { svc_start; fail "cannot back up the plugin"; }
 rollback() {
     rm -rf "$P"
     if cp -a "$bk" "$P"; then
         ! command -v restorecon >/dev/null 2>&1 || restorecon -R "$P" >/dev/null 2>&1 || say "restorecon failed on $P after the rollback"
-        systemctl start "$SERVICE"
+        svc_start
         fail "$1: the standard plugin was put back ($bk)"
     fi
-    systemctl start "$SERVICE" 2>/dev/null
+    svc_start 2>/dev/null
     fail "$1: AND THE ROLLBACK COPY FAILED: restore $P from $bk by hand"
 }
 if [ "$mode" = exact ]; then
@@ -174,15 +183,17 @@ else
     rm -rf "$T"
 fi
 grep -rqF -- "$MARKER" "$P/target/public" 2>/dev/null || rollback "the custom code is not in the new plugin"
-systemctl start "$SERVICE" || rollback "the dashboard did not start"
-# a Type=simple service is "active" at once: it must stay active while the plugins load
-w=${CISCAT_DP_WAIT:-45}
-while [ "$w" -gt 0 ]; do
-    systemctl is-active --quiet "$SERVICE" || rollback "the dashboard stopped within ${CISCAT_DP_WAIT:-45} seconds of the start"
-    sleep 1; w=$((w - 1))
-done
-systemctl is-active --quiet "$SERVICE" || rollback "the dashboard is not running"
-say "APPLIED custom plugin ($mode) for $ver from the $(basename "$dir") build (sha256 $have); previous plugin kept in $bk"
+svc_start || rollback "the dashboard did not start"
+if [ "$RESTART" = yes ]; then
+    # a Type=simple service is "active" at once: it must stay active while the plugins load
+    w=${CISCAT_DP_WAIT:-45}
+    while [ "$w" -gt 0 ]; do
+        systemctl is-active --quiet "$SERVICE" || rollback "the dashboard stopped within ${CISCAT_DP_WAIT:-45} seconds of the start"
+        sleep 1; w=$((w - 1))
+    done
+    systemctl is-active --quiet "$SERVICE" || rollback "the dashboard is not running"
+fi
+say "APPLIED custom plugin ($mode) for $ver from the $(basename "$dir") build (sha256 $have); previous plugin kept in $bk$([ "$RESTART" = yes ] || echo "; service NOT restarted: restart it by hand")"
 ls -dt "$BACKUP"/wazuh-* 2>/dev/null | tail -n +4 | xargs -r rm -rf
 exit 0
 HOOK_EOF

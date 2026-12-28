@@ -4,6 +4,7 @@
 #
 #   bash THIS_FILE                  install or update (as root, on the dashboard server)
 #   bash THIS_FILE --check          verify only, change nothing
+#   bash THIS_FILE --restart        install and also restart the dashboard (by default it is NOT restarted)
 #   bash THIS_FILE --extract DIR    unpack the content into DIR and stop
 #
 # It unpacks into a private folder under /opt (never from /root or a home folder), runs the installer from
@@ -13,12 +14,13 @@ PAYLOAD_SHA=@PAYLOAD_SHA@
 SELF=$(readlink -f "$0")
 die() { echo "ERROR: $*" >&2; exit 1; }
 
-mode=install; DEST=
+mode=install; DEST=; RESTARTARG=
 case "${1:-}" in
     "") ;;
     --check) mode=check ;;
+    --restart) mode=install; RESTARTARG=--restart ;;
     --extract) mode=extract; DEST=${2:-}; [ -n "$DEST" ] || die "--extract needs a folder" ;;
-    *) die "usage: bash $(basename "$SELF") [--check | --extract DIR]" ;;
+    *) die "usage: bash $(basename "$SELF") [--check | --restart | --extract DIR]" ;;
 esac
 [ "$(id -u)" = 0 ] || die "run as root"
 
@@ -48,6 +50,6 @@ if [ "$mode" = check ]; then
     bash "$D/install-wazuh-custom-tabs.sh" --check || rc=1
     exit $rc
 fi
-bash "$D/install-all.sh"
+bash "$D/install-all.sh" $RESTARTARG
 exit $?
 __PAYLOAD_BELOW__
