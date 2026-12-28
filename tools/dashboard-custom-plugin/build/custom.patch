@@ -13669,6 +13669,76 @@ index 5f4d920e..c28c1f7b 100644
    };
  
  export const WzButtonPermissions = ({
+diff --git a/plugins/main/public/components/endpoints-summary/hooks/upgrade-tasks.test.ts b/plugins/main/public/components/endpoints-summary/hooks/upgrade-tasks.test.ts
+index 0978c9ac..d3648b95 100644
+--- a/plugins/main/public/components/endpoints-summary/hooks/upgrade-tasks.test.ts
++++ b/plugins/main/public/components/endpoints-summary/hooks/upgrade-tasks.test.ts
+@@ -75,6 +75,32 @@ describe('useGetUpgradeTasks hook', () => {
+     expect(clearInterval).toHaveBeenCalledTimes(1);
+   });
+ 
++  it('should never call getTasks nor create an interval when enabled is false', async () => {
++    const mockGetTasks = jest.requireMock('../services').getTasks;
++    mockGetTasks.mockResolvedValue({ total_affected_items: 0 });
++
++    renderHook(() => useGetUpgradeTasks(false, false));
++
++    await Promise.resolve();
++    jest.advanceTimersByTime(3000);
++    jest.advanceTimersByTime(3000);
++
++    expect(mockGetTasks).not.toHaveBeenCalled();
++  });
++
++  it('should fetch data when enabled is true', async () => {
++    const mockGetTasks = jest.requireMock('../services').getTasks;
++    mockGetTasks.mockResolvedValue({ total_affected_items: 0 });
++
++    const { waitForNextUpdate } = renderHook(() =>
++      useGetUpgradeTasks(false, true),
++    );
++
++    await waitForNextUpdate();
++
++    expect(mockGetTasks).toHaveBeenCalled();
++  });
++
+   it('should handle error while fetching data', async () => {
+     const mockErrorMessage = 'Some error occurred';
+     (getTasks as jest.Mock).mockRejectedValue(mockErrorMessage);
+diff --git a/plugins/main/public/components/endpoints-summary/hooks/upgrade-tasks.ts b/plugins/main/public/components/endpoints-summary/hooks/upgrade-tasks.ts
+index 8b0596f6..b545d598 100644
+--- a/plugins/main/public/components/endpoints-summary/hooks/upgrade-tasks.ts
++++ b/plugins/main/public/components/endpoints-summary/hooks/upgrade-tasks.ts
+@@ -4,7 +4,7 @@ import { API_NAME_TASK_STATUS } from '../../../../common/constants';
+ 
+ const beforeMinutes = 60;
+ 
+-export const useGetUpgradeTasks = (reload: any) => {
++export const useGetUpgradeTasks = (reload: any, enabled: boolean = true) => {
+   const [totalInProgressTasks, setTotalInProgressTasks] = useState<number>(0);
+   const [getInProgressIsLoading, setGetInProgressIsLoading] = useState(true);
+   const [getInProgressError, setGetInProgressError] = useState();
+@@ -98,6 +98,10 @@ export const useGetUpgradeTasks = (reload: any) => {
+   };
+ 
+   useEffect(() => {
++    if (!enabled) {
++      return;
++    }
++
+     fetchData();
+ 
+     const intervalId = setInterval(getUpgradesInProgress, 3000);
+@@ -107,7 +111,7 @@ export const useGetUpgradeTasks = (reload: any) => {
+     }
+ 
+     return () => clearInterval(intervalId);
+-  }, [totalInProgressTasks, reload]);
++  }, [totalInProgressTasks, reload, enabled]);
+ 
+   return {
+     getInProgressIsLoading,
 diff --git a/plugins/main/public/components/endpoints-summary/services/create-group.test.ts b/plugins/main/public/components/endpoints-summary/services/create-group.test.ts
 new file mode 100644
 index 00000000..4909d294
@@ -13760,6 +13830,102 @@ index fc2adc6c..c0c2aebb 100644
  export { getGroupsService } from './get-groups';
  export { upgradeAgentService } from './upgrade-agent';
  export { upgradeAgentsService } from './upgrade-agents';
+diff --git a/plugins/main/public/components/endpoints-summary/table/agents-table.test.tsx b/plugins/main/public/components/endpoints-summary/table/agents-table.test.tsx
+index 7f6ee8da..2db23ec9 100644
+--- a/plugins/main/public/components/endpoints-summary/table/agents-table.test.tsx
++++ b/plugins/main/public/components/endpoints-summary/table/agents-table.test.tsx
+@@ -4,6 +4,8 @@ import { AgentsTable } from './agents-table';
+ import { WzRequest } from '../../../react-services/wz-request';
+ import configureMockStore from 'redux-mock-store';
+ import { Provider } from 'react-redux';
++import { useUserPermissionsRequirements } from '../../common/hooks/useUserPermissions';
++import { useGetUpgradeTasks } from '../hooks';
+ 
+ jest.mock('../../common/hooks/use-app-config', () => ({
+   useAppConfig: () => ({
+@@ -344,6 +346,16 @@ jest.mock('react', () => ({
+   useLayoutEffect: jest.requireActual('react').useEffect,
+ }));
+ 
++jest.mock('../../common/hooks/useUserPermissions', () => ({
++  ...jest.requireActual('../../common/hooks/useUserPermissions'),
++  useUserPermissionsRequirements: jest.fn().mockReturnValue([false, {}]),
++}));
++
++jest.mock('../hooks', () => ({
++  ...jest.requireActual('../hooks'),
++  useGetUpgradeTasks: jest.fn().mockReturnValue({}),
++}));
++
+ // TODO: Fix this test
+ describe('AgentsTable component', () => {
+   WzRequest.apiReq = jest.fn(AgentsTable, 'wzReq').mockResolvedValue({
+@@ -418,4 +430,43 @@ describe('AgentsTable component', () => {
+       window.localStorage.getItem('wz-agents-overview-table-visible-fields'),
+     ).toEqual(JSON.stringify(customColumns));
+   });
++
++  it('does not allow AgentUpgradesInProgress to fetch tasks when the task:status permission is missing', () => {
++    (useUserPermissionsRequirements as jest.Mock).mockReturnValue([
++      [{ action: 'task:status', resource: '*:*:*' }],
++      {},
++    ]);
++
++    render(
++      <Provider store={store}>
++        <AgentsTable
++          filters={[]}
++          showOnlyOutdated={false}
++          setShowOnlyOutdated={() => jest.fn()}
++          totalOutdated={0}
++          externalReload={false}
++        />
++      </Provider>,
++    );
++
++    expect(useGetUpgradeTasks).toHaveBeenCalledWith(false, false);
++  });
++
++  it('allows AgentUpgradesInProgress to fetch tasks when the task:status permission is granted', () => {
++    (useUserPermissionsRequirements as jest.Mock).mockReturnValue([false, {}]);
++
++    render(
++      <Provider store={store}>
++        <AgentsTable
++          filters={[]}
++          showOnlyOutdated={false}
++          setShowOnlyOutdated={() => jest.fn()}
++          totalOutdated={0}
++          externalReload={false}
++        />
++      </Provider>,
++    );
++
++    expect(useGetUpgradeTasks).toHaveBeenCalledWith(false, true);
++  });
+ });
+diff --git a/plugins/main/public/components/endpoints-summary/table/agents-table.tsx b/plugins/main/public/components/endpoints-summary/table/agents-table.tsx
+index f976e62b..177a5239 100644
+--- a/plugins/main/public/components/endpoints-summary/table/agents-table.tsx
++++ b/plugins/main/public/components/endpoints-summary/table/agents-table.tsx
+@@ -84,6 +84,9 @@ export const AgentsTable = withErrorBoundary((props: AgentsTableProps) => {
+     useState(false);
+   const [isUpgradePanelClosed, setIsUpgradePanelClosed] = useState(false);
+   const [apiVersion, setApiVersion] = useState('');
++  const [denyGetTasks] = useUserPermissionsRequirements([
++    { action: 'task:status', resource: '*:*:*' },
++  ]);
+ 
+   const getApiVersion = async () => {
+     const response = await getWazuhAPIVersion('AgentsTable.getApiVersion');
+@@ -218,6 +221,7 @@ export const AgentsTable = withErrorBoundary((props: AgentsTableProps) => {
+                 setIsModalVisible={setIsUpgradeTasksModalVisible}
+                 isPanelClosed={isUpgradePanelClosed}
+                 setIsPanelClosed={setIsUpgradePanelClosed}
++                allowGetTasks={!denyGetTasks}
+               />
+             }
+             actionButtons={
 diff --git a/plugins/main/public/components/endpoints-summary/table/global-actions/edit-groups/edit-groups-modal.test.tsx b/plugins/main/public/components/endpoints-summary/table/global-actions/edit-groups/edit-groups-modal.test.tsx
 index 92380e8f..96b3618d 100644
 --- a/plugins/main/public/components/endpoints-summary/table/global-actions/edit-groups/edit-groups-modal.test.tsx
@@ -14035,404 +14201,73 @@ index 4387e549..a6e5743e 100644
            <EuiFormRow>
              <EuiCallOut
                color='warning'
-diff --git a/plugins/main/public/components/overview/github/panel/views/stats.test.tsx b/plugins/main/public/components/overview/github/panel/views/stats.test.tsx
-deleted file mode 100644
-index 3db45481..00000000
---- a/plugins/main/public/components/overview/github/panel/views/stats.test.tsx
-+++ /dev/null
-@@ -1,23 +0,0 @@
--import React from 'react';
--import { render } from '@testing-library/react';
--import { ModuleConfiguration } from './stats';
--
--const mockPanelModuleConfiguration = jest.fn(() => null);
--
--jest.mock('../../../../common/modules/panel', () => ({
--  PanelModuleConfiguration: props => mockPanelModuleConfiguration(props),
--}));
--
--describe('GitHub ModuleConfiguration', () => {
--  it('renders the service status from the enabled field', () => {
--    render(<ModuleConfiguration />);
--
--    const { settings } = mockPanelModuleConfiguration.mock.calls[0][0];
--    const { render: renderStatus } = settings.find(
--      ({ field }) => field === 'enabled',
--    );
--
--    expect(renderStatus('yes')).toBe('enabled');
--    expect(renderStatus('no')).toBe('disabled');
--  });
--});
-diff --git a/plugins/main/public/components/overview/github/panel/views/stats.tsx b/plugins/main/public/components/overview/github/panel/views/stats.tsx
-index 8ae717bf..58b75323 100644
---- a/plugins/main/public/components/overview/github/panel/views/stats.tsx
-+++ b/plugins/main/public/components/overview/github/panel/views/stats.tsx
-@@ -13,14 +13,14 @@
- import React from 'react';
- import { EuiDescriptionList, EuiPanel } from '@elastic/eui';
- import { PanelModuleConfiguration } from '../../../../common/modules/panel';
--import { renderValueYesThenEnabled } from '../../../../../controllers/management/components/management/configuration/utils/utils';
-+import { renderValueNoThenEnabled } from '../../../../../controllers/management/components/management/configuration/utils/utils';
- import { LogoGitHub } from '../../../../common/logos';
+diff --git a/plugins/main/public/components/endpoints-summary/table/upgrades-in-progress/upgrades-in-progress.test.tsx b/plugins/main/public/components/endpoints-summary/table/upgrades-in-progress/upgrades-in-progress.test.tsx
+index 5b07483a..9a80f365 100644
+--- a/plugins/main/public/components/endpoints-summary/table/upgrades-in-progress/upgrades-in-progress.test.tsx
++++ b/plugins/main/public/components/endpoints-summary/table/upgrades-in-progress/upgrades-in-progress.test.tsx
+@@ -62,4 +62,24 @@ describe('AgentUpgradesInProgress component', () => {
+       fireEvent.click(openModalButton);
+     });
+   });
++
++  test('should disable the tasks fetch and render nothing when allowGetTasks is false', () => {
++    (useGetUpgradeTasks as jest.Mock).mockReturnValue({
++      totalInProgressTasks: 5,
++      totalErrorUpgradeTasks: 2,
++    });
++
++    const { container } = render(
++      <AgentUpgradesInProgress
++        reload={0}
++        setIsModalVisible={() => {}}
++        isPanelClosed={false}
++        setIsPanelClosed={() => {}}
++        allowGetTasks={false}
++      />,
++    );
++
++    expect(useGetUpgradeTasks).toHaveBeenCalledWith(0, false);
++    expect(container.firstChild).toBeNull();
++  });
+ });
+diff --git a/plugins/main/public/components/endpoints-summary/table/upgrades-in-progress/upgrades-in-progress.tsx b/plugins/main/public/components/endpoints-summary/table/upgrades-in-progress/upgrades-in-progress.tsx
+index 0b3eda21..48170c34 100644
+--- a/plugins/main/public/components/endpoints-summary/table/upgrades-in-progress/upgrades-in-progress.tsx
++++ b/plugins/main/public/components/endpoints-summary/table/upgrades-in-progress/upgrades-in-progress.tsx
+@@ -23,6 +23,7 @@ interface AgentUpgradesInProgress {
+   setIsModalVisible: (isModalVisible: boolean) => void;
+   isPanelClosed: boolean;
+   setIsPanelClosed: (isPanelClosed: boolean) => void;
++  allowGetTasks?: boolean;
+ }
  
- const settings = [
-   {
-     field: 'enabled',
-     label: 'Service status',
--    render: renderValueYesThenEnabled,
-+    render: renderValueNoThenEnabled,
-   },
-   {
-     field: 'only_future_events',
-diff --git a/plugins/main/public/controllers/management/components/management/configuration/active-response/active-response-active-response.js b/plugins/main/public/controllers/management/components/management/configuration/active-response/active-response-active-response.js
-index 03f9fa51..eff4d0a3 100644
---- a/plugins/main/public/controllers/management/components/management/configuration/active-response/active-response-active-response.js
-+++ b/plugins/main/public/controllers/management/components/management/configuration/active-response/active-response-active-response.js
-@@ -25,24 +25,9 @@ import { compose } from 'redux';
- import withWzConfig from '../util-hocs/wz-config';
- import { webDocumentationLink } from '../../../../../../../common/services/web_documentation';
+ export const AgentUpgradesInProgress = ({
+@@ -30,6 +31,7 @@ export const AgentUpgradesInProgress = ({
+   setIsModalVisible,
+   isPanelClosed,
+   setIsPanelClosed,
++  allowGetTasks = true,
+ }: AgentUpgradesInProgress) => {
+   const [isUpgrading, setIsUpgrading] = useState(false);
+   const [errorShown, setErrorShown] = useState(false);
+@@ -43,7 +45,7 @@ export const AgentUpgradesInProgress = ({
+     getErrorTasksError = undefined,
+     totalTimeoutUpgradeTasks = 0,
+     getTimeoutError = undefined,
+-  } = useGetUpgradeTasks(reload);
++  } = useGetUpgradeTasks(reload, allowGetTasks);
  
--// The manager reports the runtime flag of the location instead of the configured value
--const configuredLocationByRuntimeLocation = {
--  AS_ONLY: 'server',
--  REMOTE_AGENT: 'local',
--  SPECIFIC_AGENT: 'defined-agent',
--  ALL_AGENTS: 'all',
--};
--
--const renderLocation = value =>
--  configuredLocationByRuntimeLocation[value] ?? value;
--
- const mainSettings = [
-   { field: 'command', label: 'Command to execute' },
--  {
--    field: 'location',
--    label: 'Execute the command on this location',
--    render: renderLocation,
--  },
-+  { field: 'location', label: 'Execute the command on this location' },
-   { field: 'agent_id', label: 'Agent ID on which execute the command' },
-   { field: 'level', label: 'Match to this severity level or above' },
-   { field: 'rules_group', label: 'Match to one of these groups' },
-diff --git a/plugins/main/public/controllers/management/components/management/configuration/active-response/active-response-active-response.test.js b/plugins/main/public/controllers/management/components/management/configuration/active-response/active-response-active-response.test.js
-deleted file mode 100644
-index 33b987cc..00000000
---- a/plugins/main/public/controllers/management/components/management/configuration/active-response/active-response-active-response.test.js
-+++ /dev/null
-@@ -1,79 +0,0 @@
--import React from 'react';
--import { fireEvent, render } from '@testing-library/react';
--import '@testing-library/jest-dom';
--import WzConfigurationActiveResponseActiveResponse from './active-response-active-response';
--
--jest.mock('react-redux', () => ({
--  connect: () => Component => Component,
--  __esModule: true,
--}));
--
--jest.mock('../../../../../../kibana-services', () => ({
--  getUiSettings: () => ({ get: () => false }),
--}));
--
--describe('WzConfigurationActiveResponseActiveResponse', () => {
--  it.each([
--    { location: 'AS_ONLY', expected: 'server' },
--    { location: 'REMOTE_AGENT', expected: 'local' },
--    { location: 'SPECIFIC_AGENT', expected: 'defined-agent' },
--    { location: 'ALL_AGENTS', expected: 'all' },
--  ])(
--    'renders the runtime location $location as $expected',
--    ({ location, expected }) => {
--      const currentConfig = {
--        'analysis-active_response': {
--          'active-response': [{ command: 'firewall-drop', location }],
--        },
--      };
--
--      const { getByDisplayValue, queryByDisplayValue } = render(
--        <WzConfigurationActiveResponseActiveResponse
--          currentConfig={currentConfig}
--        />,
--      );
--
--      expect(getByDisplayValue(expected)).toBeInTheDocument();
--      expect(queryByDisplayValue(location)).not.toBeInTheDocument();
--    },
--  );
--
--  it('renders the location of the selected active response', () => {
--    const currentConfig = {
--      'analysis-active_response': {
--        'active-response': [
--          { command: 'firewall-drop', location: 'REMOTE_AGENT' },
--          { command: 'restart-wazuh', location: 'ALL_AGENTS' },
--        ],
--      },
--    };
--
--    const { getByDisplayValue, getByText } = render(
--      <WzConfigurationActiveResponseActiveResponse
--        currentConfig={currentConfig}
--      />,
--    );
--
--    expect(getByDisplayValue('local')).toBeInTheDocument();
--
--    fireEvent.click(getByText('restart-wazuh'));
--
--    expect(getByDisplayValue('all')).toBeInTheDocument();
--  });
--
--  it('keeps an unknown location as is', () => {
--    const currentConfig = {
--      'analysis-active_response': {
--        'active-response': [{ command: 'firewall-drop', location: 'custom' }],
--      },
--    };
--
--    const { getByDisplayValue } = render(
--      <WzConfigurationActiveResponseActiveResponse
--        currentConfig={currentConfig}
--      />,
--    );
--
--    expect(getByDisplayValue('custom')).toBeInTheDocument();
--  });
--});
-diff --git a/plugins/main/public/controllers/management/components/management/configuration/active-response/active-response-commands.js b/plugins/main/public/controllers/management/components/management/configuration/active-response/active-response-commands.js
-index dd2e5045..052f5d2c 100644
---- a/plugins/main/public/controllers/management/components/management/configuration/active-response/active-response-commands.js
-+++ b/plugins/main/public/controllers/management/components/management/configuration/active-response/active-response-commands.js
-@@ -16,7 +16,7 @@ import PropTypes from 'prop-types';
- import WzNoConfig from '../util-components/no-config';
- import WzConfigurationSettingsHeader from '../util-components/configuration-settings-header';
- import WzConfigurationSettingsListSelector from '../util-components/configuration-settings-list-selector';
--import { isString, renderValueYesThenEnabled } from '../utils/utils';
-+import { isString, renderValueNoThenEnabled } from '../utils/utils';
- import { settingsListBuilder } from '../utils/builders';
+   useEffect(() => {
+     if (totalInProgressTasks > 0) {
+@@ -105,7 +107,7 @@ export const AgentUpgradesInProgress = ({
+   ]);
  
- import { connect } from 'react-redux';
-@@ -46,7 +46,7 @@ const mainSettings = [
-   {
-     field: 'timeout_allowed',
-     label: 'Allow this command to be reverted',
--    render: renderValueYesThenEnabled,
-+    render: renderValueNoThenEnabled,
-   },
- ];
+   const showTasks = isUpgrading || totalSuccessTasks || totalErrorUpgradeTasks;
+-  if (isPanelClosed || !showTasks) return null;
++  if (!allowGetTasks || isPanelClosed || !showTasks) return null;
  
-diff --git a/plugins/main/public/controllers/management/components/management/configuration/active-response/active-response-commands.test.js b/plugins/main/public/controllers/management/components/management/configuration/active-response/active-response-commands.test.js
-deleted file mode 100644
-index 3a1e30f3..00000000
---- a/plugins/main/public/controllers/management/components/management/configuration/active-response/active-response-commands.test.js
-+++ /dev/null
-@@ -1,44 +0,0 @@
--import React from 'react';
--import { fireEvent, render } from '@testing-library/react';
--import '@testing-library/jest-dom';
--import WzConfigurationActiveResponseCommands from './active-response-commands';
--
--jest.mock('react-redux', () => ({
--  connect: () => Component => Component,
--  __esModule: true,
--}));
--
--jest.mock('../../../../../../kibana-services', () => ({
--  getUiSettings: () => ({ get: () => false }),
--}));
--
--describe('WzConfigurationActiveResponseCommands', () => {
--  it('renders the numeric timeout_allowed as enabled or disabled', () => {
--    const currentConfig = {
--      'analysis-command': {
--        command: [
--          {
--            name: 'firewall-drop',
--            executable: 'firewall-drop',
--            timeout_allowed: 1,
--          },
--          {
--            name: 'restart-wazuh',
--            executable: 'restart-wazuh',
--            timeout_allowed: 0,
--          },
--        ],
--      },
--    };
--
--    const { getByDisplayValue, getByText } = render(
--      <WzConfigurationActiveResponseCommands currentConfig={currentConfig} />,
--    );
--
--    expect(getByDisplayValue('enabled')).toBeInTheDocument();
--
--    fireEvent.click(getByText('restart-wazuh'));
--
--    expect(getByDisplayValue('disabled')).toBeInTheDocument();
--  });
--});
-diff --git a/plugins/main/public/controllers/management/components/management/configuration/commands/commands.js b/plugins/main/public/controllers/management/components/management/configuration/commands/commands.js
-index 98ae66dc..ce5994a9 100644
---- a/plugins/main/public/controllers/management/components/management/configuration/commands/commands.js
-+++ b/plugins/main/public/controllers/management/components/management/configuration/commands/commands.js
-@@ -23,18 +23,12 @@ import { webDocumentationLink } from '../../../../../../../common/services/web_d
- const helpLinks = [
-   {
-     text: 'Command module reference',
--    href: webDocumentationLink(
--      'user-manual/reference/ossec-conf/wodle-command.html',
--    ),
--  },
-+    href: webDocumentationLink('user-manual/reference/ossec-conf/wodle-command.html')
-+  }
- ];
- 
- const mainSettings = [
--  {
--    field: 'disabled',
--    label: 'Command status',
--    render: renderValueNoThenEnabled,
--  },
-+  { field: 'disabled', label: 'Command status', renderValueNoThenEnabled },
-   { field: 'tag', label: 'Command name' },
-   { field: 'command', label: 'Command to execute' },
-   { field: 'interval', label: 'Interval between executions' },
-@@ -44,7 +38,7 @@ const mainSettings = [
-   { field: 'verify_md5', label: 'Verify MD5 sum' },
-   { field: 'verify_sha1', label: 'Verify SHA1 sum' },
-   { field: 'verify_sha256', label: 'Verify SHA256 sum' },
--  { field: 'skip_verification', label: 'Ignore checksum verification' },
-+  { field: 'skip_verification', label: 'Ignore checksum verification' }
- ];
- 
- class WzConfigurationCommands extends Component {
-@@ -54,7 +48,7 @@ class WzConfigurationCommands extends Component {
-       this.props.currentConfig &&
-       !isString(this.props.currentConfig['wmodules-wmodules'])
-         ? this.props.currentConfig['wmodules-wmodules'].wmodules.filter(
--            item => item['command'],
-+            item => item['command']
-           )
-         : [];
-   }
-@@ -62,10 +56,7 @@ class WzConfigurationCommands extends Component {
-     const { currentConfig } = this.props;
-     const items =
-       this.wodleConfig && this.wodleConfig.length
--        ? settingsListBuilder(
--            this.wodleConfig.map(item => item.command),
--            ['tag', 'command'],
--          )
-+        ? settingsListBuilder(this.wodleConfig.map(item => item.command), ['tag','command'])
-         : false;
-     return (
-       <Fragment>
-@@ -79,14 +70,14 @@ class WzConfigurationCommands extends Component {
-         {currentConfig &&
-           !items &&
-           !isString(currentConfig['wmodules-wmodules']) && (
--            <WzNoConfig error='not-present' help={helpLinks} />
-+            <WzNoConfig error="not-present" help={helpLinks} />
-           )}
-         {currentConfig &&
-         items &&
-         !isString(currentConfig['wmodules-wmodules']) ? (
-           <WzConfigurationSettingsHeader
--            title='Command definitions'
--            description='Find here all the currently defined commands'
-+            title="Command definitions"
-+            description="Find here all the currently defined commands"
-             help={helpLinks}
-           >
-             <WzConfigurationSettingsListSelector
-diff --git a/plugins/main/public/controllers/management/components/management/configuration/commands/commands.test.js b/plugins/main/public/controllers/management/components/management/configuration/commands/commands.test.js
-deleted file mode 100644
-index 26ddc36e..00000000
---- a/plugins/main/public/controllers/management/components/management/configuration/commands/commands.test.js
-+++ /dev/null
-@@ -1,32 +0,0 @@
--import React from 'react';
--import { render } from '@testing-library/react';
--import '@testing-library/jest-dom';
--import WzConfigurationCommands from './commands';
--
--jest.mock('../util-hocs/wz-config', () => () => Component => Component);
--
--jest.mock('../../../../../../kibana-services', () => ({
--  getUiSettings: () => ({ get: () => false }),
--}));
--
--describe('WzConfigurationCommands', () => {
--  it.each`
--    disabled | expected
--    ${'no'}  | ${'enabled'}
--    ${'yes'} | ${'disabled'}
--  `('renders the command status as $expected', ({ disabled, expected }) => {
--    const currentConfig = {
--      'wmodules-wmodules': {
--        wmodules: [
--          { command: { disabled, tag: 'test', command: '/bin/true' } },
--        ],
--      },
--    };
--
--    const { getByDisplayValue } = render(
--      <WzConfigurationCommands currentConfig={currentConfig} />,
--    );
--
--    expect(getByDisplayValue(expected)).toBeInTheDocument();
--  });
--});
-diff --git a/plugins/main/public/controllers/management/components/management/configuration/utils/utils.js b/plugins/main/public/controllers/management/components/management/configuration/utils/utils.js
-index 97d0ee12..6f38c0aa 100644
---- a/plugins/main/public/controllers/management/components/management/configuration/utils/utils.js
-+++ b/plugins/main/public/controllers/management/components/management/configuration/utils/utils.js
-@@ -137,11 +137,11 @@ export const renderValueNoThenEnabled = value =>
-   value === 'no' ? 'enabled' : 'disabled';
- 
- /**
-- * Return 'enabled' if value = 'yes' or 1, or 'disabled'
-+ * Return 'enabled' if value = 'yes', or 'disabled'
-  * @param {value} value Value
-  */
- export const renderValueYesThenEnabled = value =>
--  value === 'yes' || value === 1 ? 'enabled' : 'disabled';
-+  value === 'yes' ? 'enabled' : 'disabled';
- 
- /**
-  * Return value if isn't falsy or 'all'
-diff --git a/plugins/main/public/controllers/management/components/management/configuration/utils/utils.test.ts b/plugins/main/public/controllers/management/components/management/configuration/utils/utils.test.ts
-deleted file mode 100644
-index a0378e79..00000000
---- a/plugins/main/public/controllers/management/components/management/configuration/utils/utils.test.ts
-+++ /dev/null
-@@ -1,25 +0,0 @@
--import { renderValueNoThenEnabled, renderValueYesThenEnabled } from './utils';
--
--describe('renderValueNoThenEnabled', () => {
--  it.each`
--    value        | expected
--    ${'no'}      | ${'enabled'}
--    ${'yes'}     | ${'disabled'}
--    ${undefined} | ${'disabled'}
--  `('returns $expected for $value', ({ value, expected }) => {
--    expect(renderValueNoThenEnabled(value)).toBe(expected);
--  });
--});
--
--describe('renderValueYesThenEnabled', () => {
--  it.each`
--    value        | expected
--    ${'yes'}     | ${'enabled'}
--    ${1}         | ${'enabled'}
--    ${'no'}      | ${'disabled'}
--    ${0}         | ${'disabled'}
--    ${undefined} | ${'disabled'}
--  `('returns $expected for $value', ({ value, expected }) => {
--    expect(renderValueYesThenEnabled(value)).toBe(expected);
--  });
--});
+   return (
+     <>
 diff --git a/plugins/main/public/react-services/reporting.js b/plugins/main/public/react-services/reporting.js
 index a8f9a33f..4747cf71 100644
 --- a/plugins/main/public/react-services/reporting.js
@@ -14895,6 +14730,30 @@ index 00000000..507ee666
 +
 +export const fetchGroupNames = async (): Promise<string[]> =>
 +  sortedNames(await fetchAllGroups<{ name?: string }>());
+diff --git a/plugins/main/server/controllers/wazuh-api.ts b/plugins/main/server/controllers/wazuh-api.ts
+index 0f819f96..995a6f9e 100644
+--- a/plugins/main/server/controllers/wazuh-api.ts
++++ b/plugins/main/server/controllers/wazuh-api.ts
+@@ -687,8 +687,19 @@ export class WazuhApiCtrl {
+           response,
+         );
+       }
++
+       // when the error is an axios error the object will be always error.response.data
+       const errorMessage = extractErrorMessage(error);
++
++      if (error?.response?.status === HTTP_STATUS_CODES.FORBIDDEN) {
++        return ErrorResponse(
++          errorMessage || error,
++          error.code ? `API error: ${error.code}` : 3013,
++          HTTP_STATUS_CODES.FORBIDDEN,
++          response,
++        );
++      }
++
+       context.wazuh.logger.error(errorMessage);
+       if ((error || {}).code && ApiErrorEquivalence[error.code]) {
+         error.message = ApiErrorEquivalence[error.code];
 diff --git a/plugins/main/server/controllers/wazuh-reporting.ts b/plugins/main/server/controllers/wazuh-reporting.ts
 index efefdfe0..52a5e120 100644
 --- a/plugins/main/server/controllers/wazuh-reporting.ts
@@ -19321,6 +19180,88 @@ index 00000000..893806f5
 +  scanId?: string | number;
 +  timestamp?: string;
 +}
+diff --git a/plugins/main/server/routes/wazuh-api-http-status.test.ts b/plugins/main/server/routes/wazuh-api-http-status.test.ts
+index 977cf2c4..63e7469e 100644
+--- a/plugins/main/server/routes/wazuh-api-http-status.test.ts
++++ b/plugins/main/server/routes/wazuh-api-http-status.test.ts
+@@ -10,6 +10,7 @@ import { HTTP_STATUS_CODES } from '../../common/constants';
+ 
+ const loggingService = loggingSystemMock.create();
+ const logger = loggingService.get();
++const mockApiRequest = jest.fn();
+ const context = {
+   wazuh: {
+     security: {
+@@ -21,6 +22,13 @@ const context = {
+       warn: jest.fn(),
+       error: jest.fn(),
+     },
++    api: {
++      client: {
++        asCurrentUser: {
++          request: mockApiRequest,
++        },
++      },
++    },
+   },
+   wazuh_core: {
+     manageHosts: {
+@@ -93,6 +101,55 @@ afterAll(async () => {
+   jest.clearAllMocks();
+ });
+ 
++describe('[endpoint] POST /api/request - upstream API error status mapping', () => {
++  beforeEach(() => {
++    mockApiRequest.mockReset();
++  });
++
++  const requestBody = {
++    method: 'GET',
++    path: '/tasks/status',
++    body: {},
++    id: 'default',
++  };
++
++  it.each`
++    upstreamStatus | message                                           | expectedStatusCode
++    ${403}         | ${'3013 - Permission denied: Resource type: *:*'} | ${HTTP_STATUS_CODES.FORBIDDEN}
++    ${401}         | ${'3000 - Invalid credentials'}                   | ${HTTP_STATUS_CODES.UNAUTHORIZED}
++  `(
++    'API error with upstream status $upstreamStatus responds $expectedStatusCode',
++    async ({ upstreamStatus, message, expectedStatusCode }) => {
++      mockApiRequest.mockRejectedValue({
++        message,
++        code: 'ERR_BAD_REQUEST',
++        response: {
++          status: upstreamStatus,
++          data: { detail: message },
++        },
++      });
++
++      const response = await supertest(innerServer.listener)
++        .post('/api/request')
++        .set('Cookie', 'wz-api=default')
++        .send(requestBody)
++        .expect(expectedStatusCode);
++
++      expect(response.body.message).toBeDefined();
++    },
++  );
++
++  it('unexpected error without upstream status responds 500', async () => {
++    mockApiRequest.mockRejectedValue(new Error('Unexpected error'));
++
++    await supertest(innerServer.listener)
++      .post('/api/request')
++      .set('Cookie', 'wz-api=default')
++      .send(requestBody)
++      .expect(HTTP_STATUS_CODES.INTERNAL_SERVER_ERROR);
++  });
++});
++
+ describe('[endpoint] GET /api/check-api', () => {
+   it.each`
+     apiId        | statusCode
 diff --git a/plugins/main/server/routes/wazuh-reporting.ts b/plugins/main/server/routes/wazuh-reporting.ts
 index d06f5c34..9aa3a573 100644
 --- a/plugins/main/server/routes/wazuh-reporting.ts

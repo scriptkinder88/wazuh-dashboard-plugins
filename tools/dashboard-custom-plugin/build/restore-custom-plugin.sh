@@ -1,6 +1,6 @@
 #!/bin/bash
 # Builds the customised "wazuh" dashboard plugin for a Wazuh 4.x version, ready to publish.
-#   restore-custom-plugin.sh <tag, e.g. v4.14.13> --patch custom.patch --base-tag v4.14.10 [--workdir DIR] [--app DIR]
+#   restore-custom-plugin.sh <tag, e.g. v4.14.13> --patch custom.patch --base-tag v4.14.7 [--workdir DIR] [--app DIR]
 # What it does: takes the upstream source of that tag, puts the custom changes on top (patch made against
 # --base-tag), compiles the STANDARD and the CUSTOM plugin with the platform's own build, and writes in
 # <workdir>/out/<version>/ the three files to publish in the repository the dashboards read from:

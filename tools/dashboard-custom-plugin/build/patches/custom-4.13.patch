@@ -13974,3 +13974,109 @@ index d06f5c3..9aa3a57 100644
    router.post(
      {
        path: '/reports/groups/{groupID}',
+diff --git a/plugins/main/server/controllers/wazuh-api.ts b/plugins/main/server/controllers/wazuh-api.ts
+index e1af604..d5caaed 100644
+--- a/plugins/main/server/controllers/wazuh-api.ts
++++ b/plugins/main/server/controllers/wazuh-api.ts
+@@ -651,8 +651,19 @@ export class WazuhApiCtrl {
+           response,
+         );
+       }
++
+       // when the error is an axios error the object will be always error.response.data
+       const errorMessage = extractErrorMessage(error);
++
++      if (error?.response?.status === HTTP_STATUS_CODES.FORBIDDEN) {
++        return ErrorResponse(
++          errorMessage || error,
++          error.code ? `API error: ${error.code}` : 3013,
++          HTTP_STATUS_CODES.FORBIDDEN,
++          response,
++        );
++      }
++
+       context.wazuh.logger.error(errorMessage);
+       if (devTools) {
+         return response.ok({
+diff --git a/plugins/main/server/routes/wazuh-api-http-status.test.ts b/plugins/main/server/routes/wazuh-api-http-status.test.ts
+index 977cf2c..63e7469 100644
+--- a/plugins/main/server/routes/wazuh-api-http-status.test.ts
++++ b/plugins/main/server/routes/wazuh-api-http-status.test.ts
+@@ -10,6 +10,7 @@ import { HTTP_STATUS_CODES } from '../../common/constants';
+ 
+ const loggingService = loggingSystemMock.create();
+ const logger = loggingService.get();
++const mockApiRequest = jest.fn();
+ const context = {
+   wazuh: {
+     security: {
+@@ -21,6 +22,13 @@ const context = {
+       warn: jest.fn(),
+       error: jest.fn(),
+     },
++    api: {
++      client: {
++        asCurrentUser: {
++          request: mockApiRequest,
++        },
++      },
++    },
+   },
+   wazuh_core: {
+     manageHosts: {
+@@ -93,6 +101,55 @@ afterAll(async () => {
+   jest.clearAllMocks();
+ });
+ 
++describe('[endpoint] POST /api/request - upstream API error status mapping', () => {
++  beforeEach(() => {
++    mockApiRequest.mockReset();
++  });
++
++  const requestBody = {
++    method: 'GET',
++    path: '/tasks/status',
++    body: {},
++    id: 'default',
++  };
++
++  it.each`
++    upstreamStatus | message                                           | expectedStatusCode
++    ${403}         | ${'3013 - Permission denied: Resource type: *:*'} | ${HTTP_STATUS_CODES.FORBIDDEN}
++    ${401}         | ${'3000 - Invalid credentials'}                   | ${HTTP_STATUS_CODES.UNAUTHORIZED}
++  `(
++    'API error with upstream status $upstreamStatus responds $expectedStatusCode',
++    async ({ upstreamStatus, message, expectedStatusCode }) => {
++      mockApiRequest.mockRejectedValue({
++        message,
++        code: 'ERR_BAD_REQUEST',
++        response: {
++          status: upstreamStatus,
++          data: { detail: message },
++        },
++      });
++
++      const response = await supertest(innerServer.listener)
++        .post('/api/request')
++        .set('Cookie', 'wz-api=default')
++        .send(requestBody)
++        .expect(expectedStatusCode);
++
++      expect(response.body.message).toBeDefined();
++    },
++  );
++
++  it('unexpected error without upstream status responds 500', async () => {
++    mockApiRequest.mockRejectedValue(new Error('Unexpected error'));
++
++    await supertest(innerServer.listener)
++      .post('/api/request')
++      .set('Cookie', 'wz-api=default')
++      .send(requestBody)
++      .expect(HTTP_STATUS_CODES.INTERNAL_SERVER_ERROR);
++  });
++});
++
+ describe('[endpoint] GET /api/check-api', () => {
+   it.each`
+     apiId        | statusCode

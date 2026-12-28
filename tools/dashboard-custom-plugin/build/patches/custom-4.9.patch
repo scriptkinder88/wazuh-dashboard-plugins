@@ -10907,7 +10907,7 @@ index 0597714..1219401 100644
      );
  
 diff --git a/plugins/main/public/react-services/reporting.js b/plugins/main/public/react-services/reporting.js
-index e198b46..f950d89 100644
+index e198b46..6b203b2 100644
 --- a/plugins/main/public/react-services/reporting.js
 +++ b/plugins/main/public/react-services/reporting.js
 @@ -15,7 +15,10 @@ import { WazuhConfig } from '../react-services/wazuh-config';
@@ -10922,10 +10922,10 @@ index e198b46..f950d89 100644
  import { UI_ERROR_SEVERITIES } from './error-orchestrator/types';
  import { getErrorOrchestrator } from './common-services';
  import store from '../redux/store';
-@@ -138,6 +141,124 @@ export class ReportingService {
+@@ -137,6 +140,124 @@ export class ReportingService {
+     return store.getState().reportingReducers?.dataSourceSearchContext;
    }
  
-   async startVis2Png(tab, agents = false, searchContext = null) {
 +  async startScaReport(agentIds, options = {}) {
 +    try {
 +      const agents = [
@@ -11044,9 +11044,9 @@ index e198b46..f950d89 100644
 +    }
 +  }
 +
+   async startVis2Png(tab, agents = false, searchContext = null) {
      try {
        const dataSourceContext =
-         searchContext || (await this.getDataSourceSearchContext());
 diff --git a/plugins/main/public/react-services/wz-request.ts b/plugins/main/public/react-services/wz-request.ts
 index fdf0474..d7d8480 100644
 --- a/plugins/main/public/react-services/wz-request.ts
@@ -11229,6 +11229,26 @@ index 0000000..507ee66
 +
 +export const fetchGroupNames = async (): Promise<string[]> =>
 +  sortedNames(await fetchAllGroups<{ name?: string }>());
+diff --git a/plugins/main/server/controllers/wazuh-api.ts b/plugins/main/server/controllers/wazuh-api.ts
+index 545e989..71bca42 100644
+--- a/plugins/main/server/controllers/wazuh-api.ts
++++ b/plugins/main/server/controllers/wazuh-api.ts
+@@ -636,6 +636,15 @@ export class WazuhApiCtrl {
+           response,
+         );
+       }
++      if (error?.response?.status === HTTP_STATUS_CODES.FORBIDDEN) {
++        return ErrorResponse(
++          ((error.response || {}).data || {}).detail || error.message || error,
++          error.code ? `API error: ${error.code}` : 3013,
++          HTTP_STATUS_CODES.FORBIDDEN,
++          response,
++        );
++      }
++
+       const errorMsg = (error.response || {}).data || error.message;
+       context.wazuh.logger.error(errorMsg || error);
+       if (devTools) {
 diff --git a/plugins/main/server/controllers/wazuh-reporting.ts b/plugins/main/server/controllers/wazuh-reporting.ts
 index e6362fb..8e2e704 100644
 --- a/plugins/main/server/controllers/wazuh-reporting.ts
@@ -13916,8 +13936,90 @@ index 0000000..893806f
 +  scanId?: string | number;
 +  timestamp?: string;
 +}
+diff --git a/plugins/main/server/routes/wazuh-api-http-status.test.ts b/plugins/main/server/routes/wazuh-api-http-status.test.ts
+index 977cf2c..63e7469 100644
+--- a/plugins/main/server/routes/wazuh-api-http-status.test.ts
++++ b/plugins/main/server/routes/wazuh-api-http-status.test.ts
+@@ -10,6 +10,7 @@ import { HTTP_STATUS_CODES } from '../../common/constants';
+ 
+ const loggingService = loggingSystemMock.create();
+ const logger = loggingService.get();
++const mockApiRequest = jest.fn();
+ const context = {
+   wazuh: {
+     security: {
+@@ -21,6 +22,13 @@ const context = {
+       warn: jest.fn(),
+       error: jest.fn(),
+     },
++    api: {
++      client: {
++        asCurrentUser: {
++          request: mockApiRequest,
++        },
++      },
++    },
+   },
+   wazuh_core: {
+     manageHosts: {
+@@ -93,6 +101,55 @@ afterAll(async () => {
+   jest.clearAllMocks();
+ });
+ 
++describe('[endpoint] POST /api/request - upstream API error status mapping', () => {
++  beforeEach(() => {
++    mockApiRequest.mockReset();
++  });
++
++  const requestBody = {
++    method: 'GET',
++    path: '/tasks/status',
++    body: {},
++    id: 'default',
++  };
++
++  it.each`
++    upstreamStatus | message                                           | expectedStatusCode
++    ${403}         | ${'3013 - Permission denied: Resource type: *:*'} | ${HTTP_STATUS_CODES.FORBIDDEN}
++    ${401}         | ${'3000 - Invalid credentials'}                   | ${HTTP_STATUS_CODES.UNAUTHORIZED}
++  `(
++    'API error with upstream status $upstreamStatus responds $expectedStatusCode',
++    async ({ upstreamStatus, message, expectedStatusCode }) => {
++      mockApiRequest.mockRejectedValue({
++        message,
++        code: 'ERR_BAD_REQUEST',
++        response: {
++          status: upstreamStatus,
++          data: { detail: message },
++        },
++      });
++
++      const response = await supertest(innerServer.listener)
++        .post('/api/request')
++        .set('Cookie', 'wz-api=default')
++        .send(requestBody)
++        .expect(expectedStatusCode);
++
++      expect(response.body.message).toBeDefined();
++    },
++  );
++
++  it('unexpected error without upstream status responds 500', async () => {
++    mockApiRequest.mockRejectedValue(new Error('Unexpected error'));
++
++    await supertest(innerServer.listener)
++      .post('/api/request')
++      .set('Cookie', 'wz-api=default')
++      .send(requestBody)
++      .expect(HTTP_STATUS_CODES.INTERNAL_SERVER_ERROR);
++  });
++});
++
+ describe('[endpoint] GET /api/check-api', () => {
+   it.each`
+     apiId        | statusCode
 diff --git a/plugins/main/server/routes/wazuh-reporting.ts b/plugins/main/server/routes/wazuh-reporting.ts
-index 7f78a27..bb371aa 100644
+index 7f78a27..bc2eced 100644
 --- a/plugins/main/server/routes/wazuh-reporting.ts
 +++ b/plugins/main/server/routes/wazuh-reporting.ts
 @@ -12,6 +12,7 @@
@@ -13928,7 +14030,7 @@ index 7f78a27..bb371aa 100644
  
  export function WazuhReportingRoutes(router: IRouter) {
    const ctrl = new WazuhReportingCtrl();
-@@ -62,7 +63,16 @@ export function WazuhReportingRoutes(router: IRouter) {
+@@ -62,17 +63,36 @@ export function WazuhReportingRoutes(router: IRouter) {
          browserTimezone: schema.string(),
          serverSideQuery: schema.maybe(schema.any()),
          filters: schema.maybe(schema.any()),
@@ -13946,11 +14048,22 @@ index 7f78a27..bb371aa 100644
          components: schema.maybe(schema.any()),
          searchBar: schema.maybe(schema.string()),
          section: schema.maybe(schema.string()),
-@@ -72,7 +82,12 @@ export function WazuhReportingRoutes(router: IRouter) {
-           from: schema.string(),
-           to: schema.string()
-         }), schema.string()]),
+         tab: schema.string(),
+         tables: schema.maybe(schema.any()),
+-        time: schema.oneOf([schema.object({
+-          from: schema.string(),
+-          to: schema.string()
+-        }), schema.string()]),
 -        indexPatternTitle: schema.string(),
++        time: schema.maybe(
++          schema.oneOf([
++            schema.object({
++              from: schema.string(),
++              to: schema.string(),
++            }),
++            schema.string(),
++          ]),
++        ),
 +        indexPatternTitle: schema.maybe(schema.string()),
 +        scaOptions: schema.maybe(
 +          schema.object({
@@ -13960,10 +14073,10 @@ index 7f78a27..bb371aa 100644
          apiId: schema.string()
        }),
        params: schema.object({
-@@ -96,6 +111,20 @@ export function WazuhReportingRoutes(router: IRouter) {
-       params: schema.object({
-         groupID: groupIDValidation
-       })
+@@ -83,6 +103,20 @@ export function WazuhReportingRoutes(router: IRouter) {
+     (context, request, response) => ctrl.createReportsModules(context, request, response)
+   );
+ 
 +  router.post(
 +    {
 +      path: '/reports/ciscat/exclusions',
@@ -13978,6 +14091,6 @@ index 7f78a27..bb371aa 100644
 +      ctrl.createReportCiscatExclusions(context, request, response),
 +  );
 +
-     }
-   },
-     (context, request, response) => ctrl.createReportsGroups(context, request, response)
+   router.post({
+     path: '/reports/groups/{groupID}',
+     validate: {

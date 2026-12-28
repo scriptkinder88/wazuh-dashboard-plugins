@@ -73,28 +73,36 @@ On a Linux build host that is not root (about 25 minutes, 14 GB RAM, 25 GB disk)
 platform asks for (`.nvmrc` of `wazuh/wazuh-dashboard` at that tag; 4.14.10 needs 18, 4.14.12 needs 22):
 
 ```bash
-build/restore-custom-plugin.sh v4.14.13 --patch build/custom.patch --base-tag v4.14.10 \
+build/restore-custom-plugin.sh v4.14.13 --patch build/custom.patch --base-tag v4.14.7 \
     --workdir /path/work --app app/wazuh-custom-tabs
 ```
 
 It takes the upstream tag, applies the custom patch (`build/make-custom-branch.sh`, exit 2 when a person
 must resolve a conflict), builds the standard and the custom plugin with the platform's own build and
 writes `out/<version>/wazuh-<version>.zip`, `.zip.sha256`, `stock-<version>.sha256`.
-`build/custom.patch` is the patch for 4.14.x (it applies without help to 4.14.6 - 4.14.12). Resolved patches
-for the older lines are in `build/patches/` (made against 4.13.1, 4.12.0, 4.11.2, 4.10.6, 4.9.2; pass them with
-`--patch`). Per tag, the one that applies without help:
+`build/patch-for.sh <tag>` prints the patch and the tag it was made on for any 4.9.0 - 4.14.x tag; pass them
+to `restore-custom-plugin.sh` with `--patch` and `--base-tag`.
 
-| Tags | Patch |
-| --- | --- |
-| 4.14.6 - 4.14.12 | `build/custom.patch` |
-| 4.13.0, 4.13.1 | `build/patches/custom-4.13.patch` |
-| 4.12.0 | `build/patches/custom-4.12.patch` |
-| 4.10.0 - 4.10.5, 4.11.0 - 4.11.2 | `build/patches/custom-4.11.patch` |
-| 4.10.6 | `build/patches/custom-4.10.patch` |
-| 4.9.1, 4.9.2 | `build/patches/custom-4.9.patch` |
+| Tags | Patch | Made on |
+| --- | --- | --- |
+| 4.14.6 - 4.14.12 | `build/custom.patch` | 4.14.7 |
+| 4.14.0 - 4.14.5 | `build/patches/custom-4.14.0.patch` | 4.14.0 |
+| 4.13.0, 4.13.1 | `build/patches/custom-4.13.patch` | 4.13.1 |
+| 4.12.0 | `build/patches/custom-4.12.patch` | 4.12.0 |
+| 4.10.0 - 4.10.5, 4.11.0 - 4.11.2 | `build/patches/custom-4.11.patch` | 4.11.2 |
+| 4.10.6 | `build/patches/custom-4.10.patch` | 4.10.6 |
+| 4.9.1, 4.9.2 | `build/patches/custom-4.9.patch` | 4.9.2 |
+| 4.9.0 | `build/patches/custom-4.9.0.patch` | 4.9.0 |
 
-4.9.0 and 4.14.0 - 4.14.5 are not covered. The patches of the older lines are applied and merged but NOT yet
-built or run: a build per line is still to do.
+Every tag from 4.9.0 to 4.14.12 takes its patch without help. A clean apply is not proof that the result is
+sound (a clean 3-way merge can still declare a variable twice, or put a block in the wrong place, and the
+patches of the older lines had both defects), so each result is also parsed with the TypeScript compiler:
+`node build/verify-custom-tree.js <worktree> <tag>` reports syntax errors and duplicate declarations in the
+files the patch changed. Where a line already has natively what the 4.14 patch adds (the `task:status`
+permission of the upgrade panel, before 4.14.6), that part is left out of the patch of that line.
+
+Built and run: 4.14.10, 4.14.11 and 4.14.12. The patches of the older lines are applied and checked as above;
+see the line "Built" in the table of results below for the ones that were also built.
 
 ## Tests
 
