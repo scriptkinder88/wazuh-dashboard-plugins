@@ -59,7 +59,12 @@ const ensureLogin = (id: string): Promise<void> => {
 export const resetLoginState = () => loggedIn.clear();
 
 export class WzRequest {
-  static async apiReq(method: string, path: string, body: any = {}): Promise<any> {
+  static async apiReq(
+    method: string,
+    path: string,
+    body: any = {},
+    options: { returnOriginalResponse?: boolean } = {},
+  ): Promise<any> {
     if (!method || !path) throw new Error('Missing parameters');
     try {
       const id = await currentApiId();
@@ -76,7 +81,8 @@ export class WzRequest {
         data = await send();
       }
       const failed = data?.data?.total_failed_items || 0;
-      if (failed) {
+      // some callers (group changes) want the answer with its failed items, not an error
+      if (failed && !options.returnOriginalResponse) {
         const item = (data.data.failed_items || [])[0] || {};
         const err = item.error || {};
         throw new Error(

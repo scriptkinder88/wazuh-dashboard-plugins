@@ -39,7 +39,20 @@ class H(BaseHTTPRequestHandler):
                 if os.path.exists(fp) and q.get('overwrite', 'false') != 'true': return self._send(400, b'{"error":1,"message":"exists"}')
                 open(fp, 'wb').write(data)
                 return self._send(200, json.dumps({'error': 0, 'data': {'affected_items': [name], 'total_affected_items': 1, 'total_failed_items': 0, 'failed_items': []}}).encode())
-        if p in ('/agents', '/groups') or p.startswith('/groups/') or p == '/active-response' or p.startswith('/sca/'):
+        if p == '/agents/group' and self.command in ('PUT', 'DELETE'):
+            # bulk add / remove of agents to a group, as the Wazuh API does it (partial failures included)
+            g = q.get('group_id', ''); ids = [i for i in q.get('agents_list', '').split(',') if i]
+            affected, missing = [], []
+            for i in ids:
+                if i not in agents: missing.append(i); continue
+                grp = agents[i]['group']
+                if self.command == 'PUT' and g not in grp: grp.append(g)
+                if self.command == 'DELETE' and g in grp: grp.remove(g)
+                affected.append(i)
+            failed = [{'error': {'code': 1701, 'message': 'Agent does not exist', 'remediation': 'Use a valid agent id'}, 'id': missing}] if missing else []
+            return self._send(200, json.dumps({'error': 2 if failed else 0, 'message': 'partial' if failed else 'ok',
+                'data': {'affected_items': affected, 'total_affected_items': len(affected), 'failed_items': failed, 'total_failed_items': len(missing)}}).encode())
+        if p in ('/agents', '/groups') or p.startswith(('/groups/', '/agents/')) or p == '/active-response' or p.startswith('/sca/'):
             try:
                 body = json.loads(data) if data else None
                 out, raw = fake.handle(self.command, p, q, body)

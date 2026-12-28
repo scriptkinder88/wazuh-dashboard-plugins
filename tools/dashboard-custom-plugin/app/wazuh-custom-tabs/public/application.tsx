@@ -14,12 +14,14 @@ import { CiscatManagement } from './components/ciscat';
 import { FimManagement } from './components/fim-manager';
 import { ScaViewer } from './components/sca-viewer';
 import { ScaReport } from './components/sca-report';
+import { AgentGroups } from './components/agent-groups';
 
 const TABS = [
   { id: 'ciscat', name: 'CIS-CAT management', render: () => <CiscatManagement /> },
   { id: 'fim', name: 'FIM rules', render: () => <FimManagement /> },
   { id: 'sca', name: 'SCA checks', render: () => <ScaViewer /> },
   { id: 'sca-report', name: 'SCA report (PDF)', render: () => <ScaReport /> },
+  { id: 'groups', name: 'Agent groups', render: () => <AgentGroups /> },
 ];
 
 const App = () => {

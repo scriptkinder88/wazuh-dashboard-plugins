@@ -26,7 +26,8 @@ Step by step:
      /usr/local/sbin/ciscat-dashboard-plugin-reapply.sh --check
      tail -3 /var/log/ciscat-dashboard-plugin.log      # APPLIED custom plugin (exact) for <version>
 
-4) the "Advanced tools" app (own menu entry; survives updates): CIS-CAT management, FIM rules, SCA checks and the
+4) the "Advanced tools" app (own menu entry; survives updates): CIS-CAT management, FIM rules, SCA checks, Agent groups
+   (add agents to groups or remove them; a group that does not exist is created by typing its name) and the
    multi-server SCA report as PDF (up to 500 servers; only the servers your Wazuh user can read are included) and the
    CIS-CAT exclusion register as PDF (button in the Exclusions tab of CIS-CAT management; Wazuh 4.x only: it reads the
    CDB list of the bridge, which Wazuh 5 no longer has).

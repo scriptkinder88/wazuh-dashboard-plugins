@@ -5,13 +5,12 @@ import {
   EuiCheckbox,
   EuiFlexGroup,
   EuiFlexItem,
-  EuiHealth,
-  EuiInMemoryTable,
   EuiSpacer,
   EuiText,
 } from '@elastic/eui';
 import { SCA_REPORT_MAX_AGENTS } from '../../../common/sca/report-limits';
 import { fetchAllAgents } from '../../services/wazuh-inventory';
+import { AgentSelectTable } from '../common/agent-select-table';
 import { downloadBlob, requestScaReport } from './lib/sca-report-api';
 
 interface Agent {
@@ -26,7 +25,7 @@ const errorText = (error: unknown) =>
 
 export const ScaReport = () => {
   const [agents, setAgents] = useState<Agent[]>([]);
-  const [selected, setSelected] = useState<Agent[]>([]);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
   const [details, setDetails] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -42,17 +41,14 @@ export const ScaReport = () => {
     };
   }, []);
 
-  const tooMany = selected.length > SCA_REPORT_MAX_AGENTS;
+  const tooMany = selected.size > SCA_REPORT_MAX_AGENTS;
 
   const generate = async () => {
     setBusy(true);
     setError('');
     setNotice('');
     try {
-      const result = await requestScaReport(
-        selected.map(a => a.id),
-        details,
-      );
+      const result = await requestScaReport([...selected], details);
       downloadBlob(result.blob, result.filename);
       setNotice(
         result.included < result.asked
@@ -102,11 +98,11 @@ export const ScaReport = () => {
             fill
             iconType='importAction'
             isLoading={busy}
-            isDisabled={!selected.length || tooMany}
+            isDisabled={!selected.size || tooMany}
             onClick={generate}
             data-test-subj='sca-report-generate'
           >
-            Generate PDF ({selected.length} selected)
+            Generate PDF ({selected.size} selected)
           </EuiButton>
         </EuiFlexItem>
         {tooMany && (
@@ -118,33 +114,7 @@ export const ScaReport = () => {
         )}
       </EuiFlexGroup>
       <EuiSpacer size='m' />
-      <EuiInMemoryTable
-        items={agents}
-        itemId='id'
-        columns={[
-          { field: 'id', name: 'ID', width: '80px', sortable: true },
-          { field: 'name', name: 'Server', sortable: true },
-          {
-            field: 'status',
-            name: 'Status',
-            width: '140px',
-            render: (status: string) => (
-              <EuiHealth color={status === 'active' ? 'success' : 'subdued'}>{status}</EuiHealth>
-            ),
-          },
-          {
-            field: 'group',
-            name: 'Groups',
-            render: (group?: string[]) => (group || []).join(', '),
-          },
-        ]}
-        selection={{ onSelectionChange: setSelected }}
-        isSelectable
-        search={{ box: { incremental: true, placeholder: 'Search servers' } }}
-        pagination={{ initialPageSize: 25, pageSizeOptions: [25, 50, 100] }}
-        sorting
-        data-test-subj='sca-report-agents'
-      />
+      <AgentSelectTable agents={agents} selected={selected} onChange={setSelected} data-test-subj='sca-report-agents' />
     </div>
   );
 };
