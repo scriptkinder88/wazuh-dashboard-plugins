@@ -4,7 +4,7 @@ const kbnDir = path.resolve(__dirname, '../../../../');
 
 export default {
   rootDir: path.resolve(__dirname, '../..'),
-  roots: ['<rootDir>/public', '<rootDir>/common'],
+  roots: ['<rootDir>/public', '<rootDir>/common', '<rootDir>/server'],
   modulePaths: [`${kbnDir}/node_modules`],
   collectCoverageFrom: ['**/*.{js,jsx,ts,tsx}', './!**/node_modules/**'],
   moduleNameMapper: {

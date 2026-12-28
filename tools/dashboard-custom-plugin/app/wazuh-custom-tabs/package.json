@@ -6,5 +6,8 @@
   "scripts": {
     "build": "yarn plugin-helpers build --opensearch-dashboards-version=$OPENSEARCH_DASHBOARDS_VERSION",
     "plugin-helpers": "node ../../scripts/plugin_helpers"
+  },
+  "dependencies": {
+    "pdfmake": "0.2.7"
   }
 }

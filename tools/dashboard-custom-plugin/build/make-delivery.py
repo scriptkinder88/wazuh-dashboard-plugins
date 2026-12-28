@@ -10,7 +10,7 @@
 
 It rewrites install-wazuh-custom-tabs.sh in this folder (new payload and checksum), then writes:
   paste-00-scripts.txt, paste-01..NN-of-NN.txt, paste-99-install.txt   text blocks to paste in order
-  paste-app-only.txt                                                   the app alone, one block
+  paste-app-only-1-of-N.txt ... paste-app-only-run.txt                 the app alone
   app-payload.zip                                                      the app zip inside the installer
 """
 import argparse
@@ -39,6 +39,25 @@ def b64_lines(data: bytes) -> str:
     return "".join(text[i:i + 76] + "\n" for i in range(0, len(text), 76))
 
 
+def keep_dir(rel: str, name: str) -> bool:
+    """Only what the server needs from node_modules: no browser builds, tests, docs or links."""
+    if name in ("test", "tests", "__tests__", "docs", "examples", ".bin", ".github"):
+        return False
+    if rel == "node_modules/pdfmake":
+        return name in ("src", "build")
+    return True
+
+
+def keep_file(rel: str, name: str) -> bool:
+    if name.endswith((".map", ".md", ".d.ts", ".ts.map")) and not name.endswith(".json"):
+        return False
+    if rel == "node_modules/pdfmake":
+        return name == "package.json" or name == "LICENSE"
+    if rel == "node_modules/pdfmake/build":
+        return name == "vfs_fonts.js"
+    return True
+
+
 def app_zip(app_dir: str) -> bytes:
     manifest = os.path.join(app_dir, "opensearch_dashboards.json")
     meta = json.load(open(manifest))
@@ -51,8 +70,9 @@ def app_zip(app_dir: str) -> bytes:
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         entries = []
         for dirpath, dirs, files in os.walk(app_dir):
-            dirs[:] = sorted(d for d in dirs if d != "node_modules")
             rel = os.path.relpath(dirpath, app_dir)
+            dirs[:] = sorted(d for d in dirs if keep_dir(rel, d))
+            files = [f for f in files if keep_file(rel, f)]
             entries.append((os.path.normpath(os.path.join(base, rel)) if rel != "." else base, None))
             for name in sorted(files):
                 entries.append((os.path.join(base, rel, name) if rel != "." else os.path.join(base, name),
@@ -100,7 +120,7 @@ def main() -> None:
     open(os.path.join(a.out, "app-payload.zip"), "wb").write(payload)
     app_installer = rewrite_app_installer(payload)
 
-    # --- text blocks: scripts
+    # --- text blocks: scripts (small; the app installer travels inside the numbered parts)
     all_sh = open(os.path.join(ROOT, "install-all.sh")).read()
     off_sh = open(os.path.join(ROOT, "install-offline.sh")).read()
     s = "install -d -m 0755 /opt/wazuh-tools\n"
@@ -108,9 +128,7 @@ def main() -> None:
     s += "rm -f /opt/wazuh-tools/parts/p*.b64 /opt/wazuh-tools/payload.tar\n"
     s += heredoc("/opt/wazuh-tools/install-all.sh", "EOF_0_INSTALL_ALL", all_sh)
     s += heredoc("/opt/wazuh-tools/install-offline.sh", "EOF_1_INSTALL_OFFLINE", off_sh)
-    s += heredoc("/opt/wazuh-tools/install-wazuh-custom-tabs.sh", "EOF_2_INSTALL_WAZUH_CUSTOM_TABS", app_installer)
-    s += ("chmod 0755 /opt/wazuh-tools/*.sh && echo \"scripts created in /opt/wazuh-tools: "
-          "$(ls /opt/wazuh-tools | grep -v '^parts$\\|^payload\\|^builds' | tr '\\n' ' ')\"\n")
+    s += "chmod 0755 /opt/wazuh-tools/*.sh && echo \"scripts created in /opt/wazuh-tools: $(ls /opt/wazuh-tools | grep -v '^parts$\\|^payload\\|^builds\\|^stage\\|^app-parts' | tr '\\n' ' ')\"\n"
     open(os.path.join(a.out, "paste-00-scripts.txt"), "w").write(s)
 
     # --- text blocks: the plugin build of one version, as base64 parts
@@ -118,13 +136,18 @@ def main() -> None:
     rel = os.path.join(ROOT, "releases", v)
     tar_buf = io.BytesIO()
     with tarfile.open(fileobj=tar_buf, mode="w", format=tarfile.GNU_FORMAT) as t:
-        for name in [""] + [f"wazuh-{v}.zip", f"wazuh-{v}.zip.sha256", f"stock-{v}.sha256"]:
-            full = os.path.join(rel, name)
-            info = t.gettarinfo(full, arcname=f"{v}/{name}".rstrip("/"))
+        installer_path = os.path.join(a.out, "install-wazuh-custom-tabs.sh")
+        open(installer_path, "w").write(app_installer)
+        members = [("", os.path.join(rel, ""), v)]
+        members += [(n, os.path.join(rel, n), f"{v}/{n}") for n in
+                    (f"wazuh-{v}.zip", f"wazuh-{v}.zip.sha256", f"stock-{v}.sha256")]
+        members += [("install-wazuh-custom-tabs.sh", installer_path, "install-wazuh-custom-tabs.sh")]
+        for name, full, arc in members:
+            info = t.gettarinfo(full, arcname=arc)
             info.uid = info.gid = 0
             info.uname = info.gname = "root"
             info.mtime = 0
-            info.mode = 0o755 if not name else 0o644
+            info.mode = 0o755 if (not name or name.endswith('.sh')) else 0o644
             if name:
                 t.addfile(info, open(full, "rb"))
             else:
@@ -148,17 +171,42 @@ def main() -> None:
     final = (f"ls /opt/wazuh-tools/parts/p*.b64 | wc -l | grep -qx {n} || echo \"WRONG NUMBER OF PARTS: expected {n}\"\n"
              f"cat /opt/wazuh-tools/parts/p*.b64 | base64 -d > /opt/wazuh-tools/payload.tar && "
              f"[ \"$(sha256sum /opt/wazuh-tools/payload.tar | cut -d' ' -f1)\" = \"{sha256(tar)}\" ] && "
-             f"install -d -m 0755 /opt/wazuh-tools/builds && tar xf /opt/wazuh-tools/payload.tar -C /opt/wazuh-tools/builds && "
+             f"rm -rf /opt/wazuh-tools/stage && install -d -m 0755 /opt/wazuh-tools/stage /opt/wazuh-tools/builds && "
+             f"tar xf /opt/wazuh-tools/payload.tar -C /opt/wazuh-tools/stage && "
+             f"rm -rf /opt/wazuh-tools/builds/{v} && cp -r /opt/wazuh-tools/stage/{v} /opt/wazuh-tools/builds/{v} && "
+             f"install -m 0755 /opt/wazuh-tools/stage/install-wazuh-custom-tabs.sh /opt/wazuh-tools/install-wazuh-custom-tabs.sh && "
+             f"rm -rf /opt/wazuh-tools/stage && "
              f"(cd /opt/wazuh-tools/builds/{v} && sha256sum -c wazuh-{v}.zip.sha256) && "
              f"echo \"build rebuilt: compare sha256 {zip_sha}\" && bash /opt/wazuh-tools/install-all.sh\n")
     open(os.path.join(a.out, "paste-99-install.txt"), "w").write(final)
 
-    # --- app alone
-    app_only = heredoc("/opt/wazuh-tools/install-advanced-tools.sh", "EOF_APP_ONLY", app_installer)
-    app_only = "install -d -m 0755 /opt/wazuh-tools && " + app_only + "bash /opt/wazuh-tools/install-advanced-tools.sh\n"
-    open(os.path.join(a.out, "paste-app-only.txt"), "w").write(app_only)
+    # --- app alone: the installer text in a few blocks, then a run block
+    for old in os.listdir(a.out):
+        if re.match(r"paste-app-only", old):
+            os.remove(os.path.join(a.out, old))
+    app_lines = app_installer.splitlines(keepends=True)
+    app_chunks, cur, size = [], [], 0
+    for line in app_lines:
+        if size + len(line) > PART_BYTES and cur:
+            app_chunks.append("".join(cur)); cur, size = [], 0
+        cur.append(line); size += len(line)
+    app_chunks.append("".join(cur))
+    m = len(app_chunks)
+    for i, body in enumerate(app_chunks, 1):
+        text = "install -d -m 0755 /opt/wazuh-tools/app-parts\n"
+        if i == 1:
+            text += "rm -f /opt/wazuh-tools/app-parts/a*.txt\n"
+        text += heredoc(f"/opt/wazuh-tools/app-parts/a{i:02d}.txt", f"EOF_APP_{i:02d}", body)
+        text += (f"[ \"$(sha256sum /opt/wazuh-tools/app-parts/a{i:02d}.txt | cut -d' ' -f1)\" = \"{sha256(body.encode())}\" ]"
+                 f" && echo \"app part {i} of {m}: OK\" || echo \"app part {i} of {m}: DAMAGED, paste this part again\"\n")
+        open(os.path.join(a.out, f"paste-app-only-{i}-of-{m}.txt"), "w").write(text)
+    run = (f"ls /opt/wazuh-tools/app-parts/a*.txt | wc -l | grep -qx {m} || echo \"WRONG NUMBER OF PARTS: expected {m}\"\n"
+           f"cat /opt/wazuh-tools/app-parts/a*.txt > /opt/wazuh-tools/install-advanced-tools.sh && "
+           f"[ \"$(sha256sum /opt/wazuh-tools/install-advanced-tools.sh | cut -d' ' -f1)\" = \"{sha256(app_installer.encode())}\" ] && "
+           f"echo \"installer rebuilt: compare sha256 {sha256(app_installer.encode())}\" && bash /opt/wazuh-tools/install-advanced-tools.sh\n")
+    open(os.path.join(a.out, "paste-app-only-run.txt"), "w").write(run)
 
-    print(json.dumps({"app_payload_sha256": sha256(payload), "payload_tar_sha256": sha256(tar),
+    print(json.dumps({"app_payload_sha256": sha256(payload), "app_installer_sha256": sha256(app_installer.encode()), "app_parts": m, "payload_tar_sha256": sha256(tar),
                       "build_zip_sha256": zip_sha, "parts": n}, indent=1))
 
 

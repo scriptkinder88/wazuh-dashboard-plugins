@@ -72,3 +72,27 @@ export const getJson = async (path: string): Promise<any> => {
   }
   return parsed;
 };
+
+/** POST that answers a file (the report PDF): the bytes and the headers of the answer. */
+export const postForFile = async (
+  path: string,
+  options: { body?: string } = {},
+): Promise<{ blob: Blob; headers: Headers }> => {
+  const url = need().http.basePath.prepend(path);
+  const response = await fetch(url, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'content-type': 'application/json', 'osd-xsrf': 'osd-fetch' },
+    body: options.body,
+  });
+  if (!response.ok) {
+    let message = response.statusText;
+    try {
+      message = (await response.json())?.message || message;
+    } catch {
+      // not JSON
+    }
+    throw Object.assign(new Error(message), { res: { status: response.status } });
+  }
+  return { blob: await response.blob(), headers: response.headers };
+};

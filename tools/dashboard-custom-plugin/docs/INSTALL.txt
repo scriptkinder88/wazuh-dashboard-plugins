@@ -26,7 +26,9 @@ Step by step:
      /usr/local/sbin/ciscat-dashboard-plugin-reapply.sh --check
      tail -3 /var/log/ciscat-dashboard-plugin.log      # APPLIED custom plugin (exact) for <version>
 
-4) the "Advanced tools" app (own menu entry; survives updates): CIS-CAT management, FIM rules, SCA checks.
+4) the "Advanced tools" app (own menu entry; survives updates): CIS-CAT management, FIM rules, SCA checks and the
+   multi-server SCA report as PDF (up to 500 servers; only the servers your Wazuh user can read are included).
+   It needs the wazuhCore plugin (Wazuh 4.8 or later).
    It has a small server part (read-only searches of the SCA/FIM indices), so it needs a dashboard restart to load.
    The installers do NOT restart the dashboard; restart it by hand when ready: systemctl restart wazuh-dashboard
      bash install-wazuh-custom-tabs.sh

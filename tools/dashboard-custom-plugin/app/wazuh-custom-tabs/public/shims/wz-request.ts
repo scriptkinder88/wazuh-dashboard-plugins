@@ -90,3 +90,10 @@ export class WzRequest {
     }
   }
 }
+
+/** The API the requests go to, after logging in to it: for calls the server makes as this user. */
+export const prepareApi = async (): Promise<string> => {
+  const id = await currentApiId();
+  await ensureLogin(id);
+  return id;
+};

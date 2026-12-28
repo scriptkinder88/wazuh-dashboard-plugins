@@ -4,10 +4,15 @@
  * care where they came from.
  */
 import { resolveCisReference } from '../../../../common/sca/cis-reference';
+import {
+  normalizeCompliance,
+  normalizeResult,
+  ScaResult,
+} from '../../../../common/sca/compliance';
 import { WzRequest } from '../../../shims/wz-request';
 import { getCapabilities, searchIndexer, totalOf } from '../../../services/indexer-client';
 
-export type ScaResult = 'passed' | 'failed' | 'not_applicable';
+export type { ScaResult };
 
 export interface ScaPolicy {
   id: string;
@@ -34,31 +39,7 @@ export interface ScaCheck {
   compliance: Array<{ key: string; value: string }>;
 }
 
-/** "Passed", "failed", "Not applicable", "not applicable" and the API's "" all land here. */
-export const normalizeResult = (value: unknown): ScaResult => {
-  const text = String(value ?? '').toLowerCase().replace(/[\s_-]+/g, ' ').trim();
-  if (text === 'passed' || text === 'pass') return 'passed';
-  if (text === 'failed' || text === 'fail') return 'failed';
-  return 'not_applicable';
-};
-
-/**
- * The indexer keeps compliance as a list of "key:value" strings; the API as a list of
- * { key, value }. Only the first colon splits, so a value may contain colons.
- */
-export const normalizeCompliance = (raw: unknown): Array<{ key: string; value: string }> => {
-  if (!Array.isArray(raw)) return [];
-  const out: Array<{ key: string; value: string }> = [];
-  for (const entry of raw) {
-    if (typeof entry === 'string') {
-      const at = entry.indexOf(':');
-      if (at > 0) out.push({ key: entry.slice(0, at).trim(), value: entry.slice(at + 1).trim() });
-    } else if (entry && typeof entry === 'object' && 'key' in entry) {
-      out.push({ key: String((entry as any).key), value: String((entry as any).value ?? '') });
-    }
-  }
-  return out;
-};
+export { normalizeCompliance, normalizeResult };
 
 const text = (value: unknown) => (value === null || value === undefined ? '' : String(value));
 const list = (value: unknown): string[] => (Array.isArray(value) ? value.map(text) : []);

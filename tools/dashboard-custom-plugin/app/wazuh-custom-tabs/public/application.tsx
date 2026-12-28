@@ -13,11 +13,13 @@ import {
 import { CiscatManagement } from './components/ciscat';
 import { FimManagement } from './components/fim-manager';
 import { ScaViewer } from './components/sca-viewer';
+import { ScaReport } from './components/sca-report';
 
 const TABS = [
   { id: 'ciscat', name: 'CIS-CAT management', render: () => <CiscatManagement /> },
   { id: 'fim', name: 'FIM rules', render: () => <FimManagement /> },
   { id: 'sca', name: 'SCA checks', render: () => <ScaViewer /> },
+  { id: 'sca-report', name: 'SCA report (PDF)', render: () => <ScaReport /> },
 ];
 
 const App = () => {
