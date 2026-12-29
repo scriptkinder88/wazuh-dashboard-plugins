@@ -21,6 +21,9 @@ Not covered: the licensed Assessor and the official CIS benchmark content, Windo
 4. First assessment on all five agents: results file and manager SCA numbers (passed, failed, score) equal the independent expectation for every agent.
 5. Exclusions made from the app (two controls on RHEL 9, scope OS): saved, published, the tailored profile deselects them, the agent assessed 65 instead of 67 controls, passed 43 instead of 45; the other four agents unchanged.
 6. The CIS-CAT report PDF generated from the app for the five agents: three agents equal the expectation; the two differences are explained below.
+7. "Run now" from the app (all OS): request written to `ciscat-requests` in the contract format, picked up by the scheduler within the minute, state `ok`, 5 agents sent, a new report on each of the 5 agents.
+8. A "once" schedule created from the app (date and time): stored in `ciscat-schedule`, run by the scheduler at the chosen minute, state `ok`, 5 agents sent, a new report on each agent.
+9. Final build installed from the app-only paste blocks (`RESULT: OK`, no dashboard restart by the installer), dashboard restarted by hand, CIS-CAT PDF regenerated: rhel7, rhel8, deb11, deb12 equal the expectation; rhel9 (after the exclusion) is marked not verified, score withheld.
 
 ## Findings (bench and product)
 
@@ -32,7 +35,7 @@ Not covered: the licensed Assessor and the official CIS benchmark content, Windo
 | 4 | The bridge master setup refuses any Wazuh other than 4.14.7 | bridge | open: a new install on 4.14.10 or later is refused |
 | 5 | A control the Assessor reports as `notapplicable` counts as failed in SCA (the policy accepts only `:pass`) | bridge | open, design decision |
 | 6 | On a new agent the first bootstrap installs the refresh script after `execd` has checked for it: the agent must be restarted before the first assessment | bridge / Wazuh | open |
-| 7 | PDF score of 41 passed / 16 failed shows 72% (rounded) while the Wazuh console shows 71% (truncated) | app | open, one point of difference |
+| 7 | PDF score of 41 passed / 16 failed showed 72% (rounded) while the Wazuh console shows 71% (truncated) | app | fixed: the app truncates like Wazuh; re-checked, all five rows equal the console |
 | 8 | After an exclusion the alerts of the removed checks stay in the index, so the report reconstructs 57 controls against a latest scan of 55: it marks the agent not verified and withholds the score | app / data | by design, documented |
 | 9 | Without the official index template the alerts fields are `text` and the report fails with an OpenSearch aggregation error | bench | not a product defect: the real Wazuh template defines these as keyword |
 | 10 | The app saved the exclusions list, then the master rewrote it, so a second "Save and apply" in the same session is refused until the page is reloaded | app | by design (conflict protection), worth a friendlier message |

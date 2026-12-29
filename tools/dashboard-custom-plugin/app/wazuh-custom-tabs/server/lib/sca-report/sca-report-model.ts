@@ -121,7 +121,7 @@ export const getCountersScore = (counters: ResultCounters) => {
   const denominator = counters.passed + counters.failed;
 
   return denominator > 0
-    ? Math.round((counters.passed / denominator) * 100)
+    ? Math.floor((counters.passed / denominator) * 100)
     : null;
 };
 

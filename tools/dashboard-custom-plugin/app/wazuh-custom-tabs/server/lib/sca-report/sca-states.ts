@@ -160,7 +160,7 @@ export const createStatesSource = (context: ScaSearchContext): ScaSource => ({
           passed,
           failed,
           invalid,
-          score: passed + failed > 0 ? Math.round((passed / (passed + failed)) * 100) : null,
+          score: passed + failed > 0 ? Math.floor((passed / (passed + failed)) * 100) : null,
           timestamp: bucket.modified?.value_as_string,
         });
       },
