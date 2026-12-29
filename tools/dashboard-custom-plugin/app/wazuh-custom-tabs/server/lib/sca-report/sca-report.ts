@@ -1,3 +1,4 @@
+import { labelPolicy, policyFamily } from '../../../common/sca/policy-family';
 import { ReportPrinter } from '../report-printer';
 import { createAlertsSource } from './sca-request';
 import {
@@ -222,7 +223,13 @@ export async function addScaChecksFromSource(
         { id: 'score', label: 'Score' },
       ],
       items: Array.from(policySummaries.values())
-        .sort((a, b) => String(a.policy).localeCompare(String(b.policy)))
+        .sort((a, b) => {
+          const fa = policyFamily({ id: a.policyId, name: a.policy });
+          const fb = policyFamily({ id: b.policyId, name: b.policy });
+          return fa === fb
+            ? String(a.policy).localeCompare(String(b.policy))
+            : fa === 'ciscat' ? -1 : 1;
+        })
         .map(summary => {
           const instances = Array.from(policyInstanceCoverage.values()).filter(
             coverage => coverage.policyKey === summary.key,
@@ -235,7 +242,7 @@ export async function addScaChecksFromSource(
           const score = complete ? getCountersScore(summary) : null;
 
           return {
-            policy: summary.policy,
+            policy: labelPolicy({ id: summary.policyId, name: summary.policy }),
             servers: summary.agents.size,
             controls: getCountersTotal(summary),
             passed: summary.passed,

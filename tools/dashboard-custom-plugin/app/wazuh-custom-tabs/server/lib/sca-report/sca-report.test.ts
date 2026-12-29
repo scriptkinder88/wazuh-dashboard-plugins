@@ -293,7 +293,7 @@ describe('SCA indexed report controls', () => {
     );
     expect(policyResults.items[0]).toEqual(
       expect.objectContaining({
-        policy,
+        policy: `[Wazuh SCA standard] ${policy}`,
         servers: 1,
         controls: 3,
         passed: 1,

@@ -1,3 +1,4 @@
+import { labelPolicy } from '../../../common/sca/policy-family';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   EuiBasicTableColumn,
@@ -241,7 +242,7 @@ export const ScaViewer = () => {
         <EuiFlexItem grow={3}>
           <EuiSelect
             disabled={!policies.length}
-            options={policies.map(p => ({ value: p.id, text: p.name }))}
+            options={policies.map(p => ({ value: p.id, text: labelPolicy(p) }))}
             value={policyId}
             onChange={e => setPolicyId(e.target.value)}
             aria-label='Policy'
