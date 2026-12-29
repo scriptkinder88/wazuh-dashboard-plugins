@@ -173,6 +173,17 @@ const lastWrite = (name: string) =>
   [...writes].reverse().find(([n]) => n === name)?.[1] || {};
 
 describe('CIS-CAT management tab', () => {
+  it('does not show a group that is not in Wazuh as chosen', async () => {
+    // the OS list says its group is os-ghost, which the manager does not have
+    files['ciscat-targets'] = renderList({ rhel7: { v: 1, group: 'os-ghost' } });
+    render(<CiscatManagement />);
+    await screen.findByTestId('ciscat-rules');
+    const hint = await screen.findByTestId('ciscat-group-missing');
+    expect(hint.textContent).toMatch(/group "os-ghost" does not exist in Wazuh yet/);
+    expect(screen.queryByTestId('ciscat-group-agents')).toBeNull();
+    expect(within(screen.getByTestId('ciscat-target-group')).queryByText('os-ghost')).toBeNull();
+  });
+
   it('lists the servers of the group chosen for the benchmark', async () => {
     render(<CiscatManagement />);
     await screen.findByTestId('ciscat-rules');

@@ -191,6 +191,22 @@ export const messages = {
       defaultMessage: 'Could not read the servers of this group: {reason}',
       values: { reason },
     }),
+  chooseGroup: () =>
+    i18n.translate('wazuh.ciscat.exclusions.chooseGroup', {
+      defaultMessage: 'Choose an existing group',
+    }),
+  groupMissingHint: (group: string) =>
+    i18n.translate('wazuh.ciscat.exclusions.groupMissingHint', {
+      defaultMessage:
+        'The default group "{group}" does not exist in Wazuh yet, so nothing is published for this OS. Choose another group, or create it in the Agent groups tab.',
+      values: { group },
+    }),
+  groupAgentsMissing: (group: string) =>
+    i18n.translate('wazuh.ciscat.exclusions.groupAgentsMissing', {
+      defaultMessage:
+        'The group "{group}" does not exist in Wazuh yet, so it has no servers. The bridge creates the OS groups when it assigns the agents; you can also create it in the Agent groups tab.',
+      values: { group },
+    }),
   groupAgentsNote: () =>
     i18n.translate('wazuh.ciscat.exclusions.groupAgentsNote', {
       defaultMessage:

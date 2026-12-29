@@ -60,7 +60,17 @@ export const GroupAgents = ({ group }: { group: string }) => {
 
   if (!group) return null;
   if (error) {
-    return <EuiCallOut size='s' color='warning' iconType='alert' title={messages.groupAgentsError(error)} />;
+    const missing = /does not exist|not found/i.test(error);
+    return (
+      <div data-test-subj='ciscat-group-agents-error'>
+        <EuiCallOut
+          size='s'
+          color={missing ? 'primary' : 'warning'}
+          iconType={missing ? 'iInCircle' : 'alert'}
+          title={missing ? messages.groupAgentsMissing(group) : messages.groupAgentsError(error)}
+        />
+      </div>
+    );
   }
   return (
     <EuiAccordion

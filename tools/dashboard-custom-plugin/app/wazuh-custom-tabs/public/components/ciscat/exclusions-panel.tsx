@@ -105,9 +105,14 @@ export const ExclusionsPanel = ({ data, user, onSaved }: Props) => {
   // through a saved choice, and its default group would otherwise look unchanged
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [groups, setGroups] = useState<string[]>([]);
+  // false until the Wazuh groups were read (or when they could not be): then no group is called missing
+  const [groupsKnown, setGroupsKnown] = useState(false);
   useEffect(() => {
     fetchGroupNames()
-      .then(setGroups)
+      .then(list => {
+        setGroups(list);
+        setGroupsKnown(true);
+      })
       .catch(() => setGroups([]));
   }, []);
 
@@ -164,9 +169,15 @@ export const ExclusionsPanel = ({ data, user, onSaved }: Props) => {
     Boolean(data.oskeys[k]?.active || data.targets.records[k]);
   const sharedWith = Object.keys(targets).filter(sharesGroup).sort();
   const noGroup = { label: messages.noTargetGroup(), value: NO_TARGET };
+  // a group that is not in Wazuh is not shown as chosen: it would look like it works
+  const groupMissing =
+    groupsKnown && Boolean(targets[osKey]) && !groups.includes(targets[osKey]);
   const chosenGroup = () => {
     if (targets[osKey] === NO_TARGET) {
       return [noGroup];
+    }
+    if (groupMissing) {
+      return [];
     }
     return targets[osKey]
       ? [{ label: targets[osKey], value: targets[osKey] }]
@@ -265,6 +276,7 @@ export const ExclusionsPanel = ({ data, user, onSaved }: Props) => {
                   .filter(g => !g.startsWith(MANAGED_GROUP_PREFIX))
                   .map(g => ({ label: g, value: g })),
               ]}
+              placeholder={messages.chooseGroup()}
               selectedOptions={chosenGroup()}
               onChange={sel => {
                 if (sel[0]) {
@@ -332,7 +344,15 @@ export const ExclusionsPanel = ({ data, user, onSaved }: Props) => {
           />
         </>
       )}
-      {targets[osKey] && targets[osKey] !== NO_TARGET && (
+      {groupMissing && (
+        <>
+          <EuiSpacer size='s' />
+          <EuiText size='xs' color='subdued' data-test-subj='ciscat-group-missing'>
+            {messages.groupMissingHint(targets[osKey])}
+          </EuiText>
+        </>
+      )}
+      {targets[osKey] && targets[osKey] !== NO_TARGET && !groupMissing && (
         <>
           <EuiSpacer size='s' />
           <GroupAgents group={targets[osKey]} />
