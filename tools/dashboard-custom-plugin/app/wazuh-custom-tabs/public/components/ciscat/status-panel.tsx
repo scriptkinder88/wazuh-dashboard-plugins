@@ -27,6 +27,7 @@ import {
 } from './lib/status';
 import { STATE_COLOR as RUN_COLOR, formatDate } from './lib/schedule';
 import type { CiscatData } from './ciscat-management';
+import { RunsTimeline } from './runs-timeline';
 import { messages } from './messages';
 
 const HEALTH = {
@@ -64,6 +65,8 @@ export const StatusPanel = ({ data }: { data: CiscatData }) => {
 
   return (
     <>
+      <RunsTimeline runs={runs} />
+      <EuiSpacer size='m' />
       <EuiFlexGroup>
         <EuiFlexItem>
           <EuiPanel hasBorder paddingSize='m'>

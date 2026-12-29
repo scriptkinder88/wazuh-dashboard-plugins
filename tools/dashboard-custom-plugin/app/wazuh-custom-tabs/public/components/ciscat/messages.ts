@@ -765,6 +765,35 @@ export const messages = {
     i18n.translate('wazuh.ciscat.status.noApply', {
       defaultMessage: 'No apply yet',
     }),
+  runsTitle: (days: number) =>
+    i18n.translate('wazuh.ciscat.status.runsTitle', {
+      defaultMessage: 'Assessments of the last {days} days',
+      values: { days },
+    }),
+  runsNote: () =>
+    i18n.translate('wazuh.ciscat.status.runsNote', {
+      defaultMessage:
+        'One block per run, by the day it started. A schedule that repeats shows its latest run only: the manager keeps one record for each schedule.',
+    }),
+  latestRunTitle: () =>
+    i18n.translate('wazuh.ciscat.status.latestRunTitle', { defaultMessage: 'Latest assessment' }),
+  outcomeRunning: () =>
+    i18n.translate('wazuh.ciscat.status.outcomeRunning', { defaultMessage: 'Running now' }),
+  outcomeOk: () =>
+    i18n.translate('wazuh.ciscat.status.outcomeOk', { defaultMessage: 'Started and completed' }),
+  outcomePartial: () =>
+    i18n.translate('wazuh.ciscat.status.outcomePartial', {
+      defaultMessage: 'Started, some servers were not reached',
+    }),
+  outcomeFailed: () =>
+    i18n.translate('wazuh.ciscat.status.outcomeFailed', { defaultMessage: 'Failed to start' }),
+  outcomeNone: () =>
+    i18n.translate('wazuh.ciscat.status.outcomeNone', { defaultMessage: 'No assessment has run yet' }),
+  runDetail: (sent: number, failed: number, skipped: number) =>
+    i18n.translate('wazuh.ciscat.status.runDetail', {
+      defaultMessage: '{sent} servers started, {failed} failed, {skipped} skipped',
+      values: { sent, failed, skipped },
+    }),
   recentRuns: () =>
     i18n.translate('wazuh.ciscat.status.recentRuns', {
       defaultMessage: 'Recent runs',

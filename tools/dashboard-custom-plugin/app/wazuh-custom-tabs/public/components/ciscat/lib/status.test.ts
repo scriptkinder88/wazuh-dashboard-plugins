@@ -3,6 +3,8 @@ import {
   masterTime,
   pendingRequests,
   recentRuns,
+  runOutcome,
+  runsByDay,
   schedulerHealth,
 } from './status';
 
@@ -67,5 +69,48 @@ describe('CIS-CAT status', () => {
         { requests: { processed: ['r1'] } },
       ),
     ).toEqual(['r2']);
+  });
+});
+
+describe('runs by day and outcome', () => {
+  const run = (key: string, lastRun: Date, state: string, sent = 3, failed = 0) => ({
+    key,
+    label: key,
+    state,
+    lastRun,
+    finishedAt: undefined,
+    sent,
+    failed,
+    skipped: 0,
+    isRunNow: false,
+  });
+  const now = new Date(2026, 11, 29, 12, 0, 0);
+
+  it('has one entry per day of the window, today last, runs oldest first', () => {
+    const days = runsByDay(
+      [
+        run('b', new Date(2026, 11, 29, 9, 0), 'ok'),
+        run('a', new Date(2026, 11, 29, 8, 0), 'error'),
+        run('old', new Date(2026, 11, 10, 8, 0), 'ok'),
+        run('edge', new Date(2026, 11, 15, 8, 0), 'ok'),
+      ],
+      15,
+      now,
+    );
+    expect(days).toHaveLength(15);
+    expect(days[14].day).toBe('2026-12-29');
+    expect(days[0].day).toBe('2026-12-15');
+    expect(days[14].runs.map(r => r.key)).toEqual(['a', 'b']);
+    expect(days[0].runs.map(r => r.key)).toEqual(['edge']);
+    expect(days.flatMap(d => d.runs).map(r => r.key)).not.toContain('old');
+  });
+
+  it('reads the outcome of the latest run', () => {
+    expect(runOutcome(undefined)).toBe('none');
+    expect(runOutcome(run('x', now, 'running'))).toBe('running');
+    expect(runOutcome(run('x', now, 'starting'))).toBe('running');
+    expect(runOutcome(run('x', now, 'ok'))).toBe('ok');
+    expect(runOutcome(run('x', now, 'error', 2, 1))).toBe('partial');
+    expect(runOutcome(run('x', now, 'error', 0, 1))).toBe('failed');
   });
 });

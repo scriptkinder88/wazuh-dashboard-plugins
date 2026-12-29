@@ -91,3 +91,42 @@ export const pendingRequests = (requests: ListRecords, status: ListRecords) => {
     .filter(key => !key.startsWith('_') && !processed.has(key))
     .sort();
 };
+
+export interface DayRuns {
+  /** Local calendar day, YYYY-MM-DD. */
+  day: string;
+  runs: RunView[];
+}
+
+const localDay = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/**
+ * The runs of each of the last `days` days (today last), oldest day first. Every day is there, empty
+ * or not, so the chart keeps its shape. Runs without a start time or older than the window are left out.
+ */
+export const runsByDay = (runs: RunView[], days = 15, now = new Date()): DayRuns[] => {
+  const result: DayRuns[] = [];
+  for (let i = days - 1; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+    result.push({ day: localDay(d), runs: [] });
+  }
+  const byDay = new Map(result.map(r => [r.day, r]));
+  runs.forEach(run => {
+    const bucket = run.lastRun && byDay.get(localDay(run.lastRun));
+    if (bucket) bucket.runs.push(run);
+  });
+  result.forEach(r => r.runs.sort((a, b) => (a.lastRun?.getTime() || 0) - (b.lastRun?.getTime() || 0)));
+  return result;
+};
+
+/** What the latest run says, for the summary card. */
+export type RunOutcome = 'running' | 'ok' | 'partial' | 'failed' | 'none';
+
+export const runOutcome = (run?: RunView): RunOutcome => {
+  if (!run) return 'none';
+  if (run.state === 'running' || run.state === 'starting') return 'running';
+  if (run.state === 'ok') return 'ok';
+  // an error with some agents reached is a partial result, with none it is a failure
+  return run.sent > 0 ? 'partial' : 'failed';
+};
