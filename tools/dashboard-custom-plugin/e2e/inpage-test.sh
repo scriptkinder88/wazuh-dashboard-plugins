@@ -1,0 +1,8 @@
+#!/bin/bash
+B=http://127.0.0.1:5601
+V=${1:-4.14.0}; MIN=$(echo $V | cut -d. -f2); TIME=""; [ "$MIN" -lt 14 ] && TIME='"time":{"from":"now-24h","to":"now"},'
+rm -f /tmp/jar; curl -K /tmp/curl.cfg -m30 -s -c /tmp/jar -o /dev/null -X POST $B/api/login -d '{"idHost":"imposter","force":false}'
+echo "--- in-page route: CIS-CAT exclusion register"; curl -K /tmp/curl.cfg -m60 -b /tmp/jar -s -w "  [http %{http_code}]\n" -X POST $B/reports/ciscat/exclusions -d '{"browserTimezone":"UTC","apiId":"imposter"}' | cut -c1-220
+echo "--- in-page route: SCA report, 2 servers, details"; curl -K /tmp/curl.cfg -m120 -b /tmp/jar -s -w "  [http %{http_code}]\n" -X POST $B/reports/modules/sca -d "{$TIME"'"array":[],"tab":"sca","section":"agents","agents":["001","002"],"browserTimezone":"UTC","scaOptions":{"details":true},"apiId":"imposter","tables":[],"filters":[],"searchBar":""}' | cut -c1-260
+echo "--- SCA report with a 3rd, inexistent agent only (must refuse)"; curl -K /tmp/curl.cfg -m60 -b /tmp/jar -s -w "  [http %{http_code}]\n" -X POST $B/reports/modules/sca -d "{$TIME"'"array":[],"tab":"sca","section":"agents","agents":["099"],"browserTimezone":"UTC","apiId":"imposter","tables":[],"filters":[]}' | cut -c1-220
+echo "--- 501 agents (route validation)"; python3 -c "import json;print(json.dumps({'array':[],'tab':'sca','section':'agents','agents':[str(1000+i) for i in range(501)],'browserTimezone':'UTC','apiId':'imposter'}))" > /tmp/m501.json; curl -K /tmp/curl.cfg -m30 -b /tmp/jar -s -o /tmp/o501 -w "  [http %{http_code}]\n" -X POST $B/reports/modules/sca -d @/tmp/m501.json; head -c 160 /tmp/o501; echo

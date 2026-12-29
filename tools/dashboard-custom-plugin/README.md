@@ -101,8 +101,9 @@ patches of the older lines had both defects), so each result is also parsed with
 files the patch changed. Where a line already has natively what the 4.14 patch adds (the `task:status`
 permission of the upgrade panel, before 4.14.6), that part is left out of the patch of that line.
 
-Built and run: 4.14.10, 4.14.11 and 4.14.12. The patches of the older lines are applied and checked as above;
-see the line "Built" in the table of results below for the ones that were also built.
+Built and run, one per patch line: 4.9.2, 4.10.6, 4.11.2, 4.12.0, 4.13.1, 4.14.0, 4.14.10, 4.14.11 and 4.14.12. The other releases take
+the patch of their line (applied and checked as above) but were not built one by one. Results of every test run, release by release and
+upgrade by upgrade: [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md).
 
 ## Tests
 
