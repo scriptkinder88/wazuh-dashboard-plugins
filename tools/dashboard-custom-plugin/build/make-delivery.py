@@ -113,6 +113,7 @@ def main() -> None:
     ap.add_argument("--app-dir", required=True)
     ap.add_argument("--version", required=True)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--app-part-bytes", type=int, default=0, help="size of each app-only block (default: the same as the other blocks)")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
 
@@ -187,7 +188,7 @@ def main() -> None:
     app_lines = app_installer.splitlines(keepends=True)
     app_chunks, cur, size = [], [], 0
     for line in app_lines:
-        if size + len(line) > PART_BYTES and cur:
+        if size + len(line) > (a.app_part_bytes or PART_BYTES) and cur:
             app_chunks.append("".join(cur)); cur, size = [], 0
         cur.append(line); size += len(line)
     app_chunks.append("".join(cur))
