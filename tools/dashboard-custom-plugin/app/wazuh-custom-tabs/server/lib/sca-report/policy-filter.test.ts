@@ -44,6 +44,35 @@ describe('policyMatcher', () => {
   });
 });
 
+describe('check events that carry only the policy name (Wazuh 4.x alerts)', () => {
+  const byName: ScaSource = {
+    label: 'alerts',
+    getAgentInventory: async () => new Map(),
+    getLatestPolicySummaries: async () =>
+      new Map([
+        ['001::NAME-A', { ...summary('NAME-A', 'NAME-A'), policyId: 'bridge_policy' }],
+        ['001::NAME-B', { ...summary('NAME-B', 'NAME-B'), policyId: 'stock_policy' }],
+      ]),
+    forEachLatestCheck: async (_ids, onCheck) => {
+      await onCheck({ key: { policy: 'NAME-A' }, source: { data: { sca: { policy: 'NAME-A' } } } as any });
+      await onCheck({ key: { policy: 'NAME-B' }, source: { data: { sca: { policy: 'NAME-B' } } } as any });
+    },
+  };
+  it('keeps the checks whose policy name maps to a wanted id through the summaries', async () => {
+    const seen: string[] = [];
+    await filterSourcePolicies(byName, policyMatcher(['bridge_policy'])).forEachLatestCheck(['001'], e => {
+      seen.push(String(e.key.policy));
+    });
+    expect(seen).toEqual(['NAME-A']);
+  });
+  it('recognises the bridge policies by their TAILORED name when no id is known', () => {
+    const keep = policyMatcher([]);
+    expect(keep(['CIS Red Hat Enterprise Linux 9 v2.0.0 - TAILORED Level_1 Server (os-rhel9_v2_0_0)'])).toBe(true);
+    expect(keep(['cis_rhel9_v2_0_0_tailored_l1_server'])).toBe(true);
+    expect(keep(['cis_rhel9', 'CIS RHEL 9'])).toBe(false);
+  });
+});
+
 describe('filterSourcePolicies', () => {
   it('keeps only the wanted policies in summaries and checks', async () => {
     const filtered = filterSourcePolicies(source, policyMatcher(['ciscat_rhel7']));

@@ -64,12 +64,15 @@ export const saveExclusions = async ({
   data,
   draft,
   targets,
+  picked,
   user,
   apply,
 }: {
   data: CiscatData;
   draft: KeyedExclusions;
   targets: Record<string, string>;
+  /** OS whose group the user chose in this session (an inactive OS is activated by that choice) */
+  picked?: Set<string>;
   user: string;
   apply: boolean;
 }) => {
@@ -79,7 +82,12 @@ export const saveExclusions = async ({
     const changed = (k: string) =>
       targets[k] === NO_TARGET
         ? Boolean(data.targets.records[k])
-        : targets[k] !== saved[k];
+        : targets[k] !== saved[k] ||
+          Boolean(
+            picked?.has(k) &&
+              !data.oskeys[k]?.active &&
+              !data.targets.records[k],
+          );
     if (Object.keys(targets).some(changed)) {
       const records = { ...data.targets.records };
       delete records._empty;

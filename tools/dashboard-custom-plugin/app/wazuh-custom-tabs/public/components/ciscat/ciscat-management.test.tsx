@@ -272,6 +272,29 @@ describe('CIS-CAT management tab', () => {
     ).toContain('lists:update');
   });
 
+  it('activates an inactive benchmark when its own group is chosen and saved', async () => {
+    files['ciscat-oskeys'] = renderList({
+      ...parseList(files['ciscat-oskeys']).records,
+      rhel7: {
+        ...(parseList(files['ciscat-oskeys']).records as any).rhel7,
+        active: false,
+      },
+    });
+    render(<CiscatManagement />);
+    await screen.findByTestId('ciscat-rules');
+    const box = screen.getByTestId('ciscat-target-group');
+    expect(within(box).getByText('os-rhel7')).toBeTruthy();
+    fireEvent.click(within(box).getByTestId('comboBoxToggleListButton'));
+    fireEvent.click(await screen.findByRole('option', { name: 'os-rhel7' }));
+    fireEvent.click(screen.getByTestId('ciscat-save-apply'));
+    // the group did not change from what was shown, but choosing it is what activates the OS
+    await waitFor(() =>
+      expect(lastWrite('ciscat-targets')).toEqual({
+        rhel7: expect.objectContaining({ group: 'os-rhel7' }),
+      }),
+    );
+  });
+
   it('shows the benchmark version and applies it to the chosen group', async () => {
     render(<CiscatManagement />);
     await screen.findByTestId('ciscat-rules');

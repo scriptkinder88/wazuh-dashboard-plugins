@@ -100,6 +100,9 @@ export const ExclusionsPanel = ({ data, user, onSaved }: Props) => {
   const [targets, setTargets] = useState<Record<string, string>>(() =>
     savedTargets(data),
   );
+  // OS whose group the user picked in this session, even when it is the group already shown: an inactive OS becomes active only
+  // through a saved choice, and its default group would otherwise look unchanged
+  const [picked, setPicked] = useState<Set<string>>(new Set());
   const [groups, setGroups] = useState<string[]>([]);
   useEffect(() => {
     fetchGroupNames()
@@ -110,6 +113,7 @@ export const ExclusionsPanel = ({ data, user, onSaved }: Props) => {
   useEffect(() => {
     setDraft(validExclusions(data.exclusions.records));
     setTargets(savedTargets(data));
+    setPicked(new Set());
     setDirty(false);
   }, [data.exclusions]);
 
@@ -177,7 +181,7 @@ export const ExclusionsPanel = ({ data, user, onSaved }: Props) => {
   const save = async (apply: boolean) => {
     setSaving(true);
     try {
-      await saveExclusions({ data, draft, targets, user, apply });
+      await saveExclusions({ data, draft, targets, picked, user, apply });
       toast(
         apply ? messages.exclusionsSavedApply() : messages.exclusionsSaved(),
         'success',
@@ -264,6 +268,7 @@ export const ExclusionsPanel = ({ data, user, onSaved }: Props) => {
               onChange={sel => {
                 if (sel[0]) {
                   setTargets({ ...targets, [osKey]: sel[0].value ?? '' });
+                  setPicked(new Set(picked).add(osKey));
                   setDirty(true);
                 }
               }}
