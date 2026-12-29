@@ -41,3 +41,18 @@ export const fetchAgentNames = async (): Promise<string[]> =>
 
 export const fetchGroupNames = async (): Promise<string[]> =>
   sortedNames(await fetchAllGroups<{ name?: string }>());
+
+export interface GroupAgent {
+  id: string;
+  name: string;
+  status?: string;
+  os?: { name?: string; platform?: string };
+}
+
+/** The agents that belong to a group now, sorted by name. */
+export const fetchGroupAgents = async (group: string): Promise<GroupAgent[]> =>
+  items<GroupAgent>(
+    await WzRequest.apiReq('GET', `/groups/${encodeURIComponent(group)}/agents`, {
+      params: { select: 'id,name,status,os.name,os.platform', limit: API_MAX_LIMIT },
+    }),
+  ).sort((a, b) => String(a.name || a.id).localeCompare(String(b.name || b.id)));

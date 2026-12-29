@@ -113,6 +113,15 @@ jest.mock('./lib/lists-api', () => {
         { id: '001', name: 'web-01', platform: 'rhel' },
         { id: '003', name: 'win-01', platform: 'windows' },
       ]),
+    fetchGroupAgents: (group: string) =>
+      Promise.resolve(
+        group === 'os-rhel7'
+          ? [
+              { id: '001', name: 'web-01', status: 'active', os: { name: 'Red Hat Enterprise Linux' } },
+              { id: '002', name: 'web-02', status: 'never_connected' },
+            ]
+          : [],
+      ),
     fetchCurrentUserName: () => Promise.resolve('alice'),
   };
 });
@@ -164,6 +173,18 @@ const lastWrite = (name: string) =>
   [...writes].reverse().find(([n]) => n === name)?.[1] || {};
 
 describe('CIS-CAT management tab', () => {
+  it('lists the servers of the group chosen for the benchmark', async () => {
+    render(<CiscatManagement />);
+    await screen.findByTestId('ciscat-rules');
+    const box = await screen.findByTestId('ciscat-group-agents');
+    // the count in the title, then the servers with their status
+    expect(within(box).getByText('Servers in this group (2)')).toBeTruthy();
+    expect(within(box).getByText('web-01')).toBeTruthy();
+    expect(within(box).getByText('web-02')).toBeTruthy();
+    expect(within(box).getByText('never connected')).toBeTruthy();
+    expect(within(box).getByText('Red Hat Enterprise Linux')).toBeTruthy();
+  });
+
   it('excludes a control for the OS and asks the manager to apply', async () => {
     render(<CiscatManagement />);
     const table = await screen.findByTestId('ciscat-rules');

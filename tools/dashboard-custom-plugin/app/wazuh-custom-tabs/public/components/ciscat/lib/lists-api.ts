@@ -18,8 +18,10 @@ export {
 } from '../../../services/list-files';
 export {
   fetchAgentNames,
+  fetchGroupAgents,
   fetchGroupNames,
 } from '../../../services/wazuh-inventory';
+export type { GroupAgent } from '../../../services/wazuh-inventory';
 
 /** Every agent but the manager, for the agents a run is sent to. */
 export const fetchRunAgents = async () =>

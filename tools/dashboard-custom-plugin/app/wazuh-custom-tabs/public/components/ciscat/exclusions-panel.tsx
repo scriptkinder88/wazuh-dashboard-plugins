@@ -38,6 +38,7 @@ import {
   parseBench,
 } from './lib/composer';
 import { fetchGroupNames, readList } from './lib/lists-api';
+import { GroupAgents } from './group-agents';
 import {
   NO_TARGET,
   PartialSaveError,
@@ -329,6 +330,12 @@ export const ExclusionsPanel = ({ data, user, onSaved }: Props) => {
             title={messages.groupShared(targets[osKey], sharedWith.join(', '))}
             data-test-subj='ciscat-group-shared'
           />
+        </>
+      )}
+      {targets[osKey] && targets[osKey] !== NO_TARGET && (
+        <>
+          <EuiSpacer size='s' />
+          <GroupAgents group={targets[osKey]} />
         </>
       )}
       <EuiSpacer size='m' />

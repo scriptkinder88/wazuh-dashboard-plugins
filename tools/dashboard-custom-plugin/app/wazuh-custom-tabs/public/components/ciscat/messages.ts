@@ -177,6 +177,33 @@ export const messages = {
     i18n.translate('wazuh.ciscat.exclusions.appliesToGroup', {
       defaultMessage: 'Applies to group',
     }),
+  groupAgentsTitle: (count: number) =>
+    i18n.translate('wazuh.ciscat.exclusions.groupAgentsTitle', {
+      defaultMessage: 'Servers in this group ({count})',
+      values: { count },
+    }),
+  groupAgentsEmpty: () =>
+    i18n.translate('wazuh.ciscat.exclusions.groupAgentsEmpty', {
+      defaultMessage: 'No server is in this group yet.',
+    }),
+  groupAgentsError: (reason: string) =>
+    i18n.translate('wazuh.ciscat.exclusions.groupAgentsError', {
+      defaultMessage: 'Could not read the servers of this group: {reason}',
+      values: { reason },
+    }),
+  groupAgentsNote: () =>
+    i18n.translate('wazuh.ciscat.exclusions.groupAgentsNote', {
+      defaultMessage:
+        'The servers that are in the group now. The bridge assesses these once the benchmark is active.',
+    }),
+  groupAgentName: () =>
+    i18n.translate('wazuh.ciscat.exclusions.groupAgentName', { defaultMessage: 'Server' }),
+  groupAgentId: () =>
+    i18n.translate('wazuh.ciscat.exclusions.groupAgentId', { defaultMessage: 'ID' }),
+  groupAgentStatus: () =>
+    i18n.translate('wazuh.ciscat.exclusions.groupAgentStatus', { defaultMessage: 'Status' }),
+  groupAgentOs: () =>
+    i18n.translate('wazuh.ciscat.exclusions.groupAgentOs', { defaultMessage: 'Operating system' }),
   noTargetGroup: () =>
     i18n.translate('wazuh.ciscat.exclusions.noTargetGroup', {
       defaultMessage: 'No group (not applied from here)',
