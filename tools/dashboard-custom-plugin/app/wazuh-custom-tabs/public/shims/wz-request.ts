@@ -34,6 +34,16 @@ const statusOf = (error: any): number | undefined =>
   error?.res?.status ?? error?.response?.status ?? error?.body?.statusCode;
 
 /**
+ * The text shown for a failed call. A refusal for lack of a role right (the Wazuh API answers 403
+ * "Permission denied: ...") is said as such: the standard wazuh plugin returns it as a generic error.
+ */
+export const describeError = (error: any): string => {
+  const message = messageOf(error);
+  const denied = statusOf(error) === 403 || /permission denied|not allowed/i.test(message);
+  return denied && !/^permission denied/i.test(message) ? `Permission denied: ${message}` : message;
+};
+
+/**
  * Same call the Wazuh app makes to get its API token: the server answers with the wz-token cookie.
  * Needed when this app is opened before any Wazuh app (no token yet): /api/request answers 401.
  */
@@ -92,7 +102,7 @@ export class WzRequest {
       // same shape the wazuh plugin returns (an axios response): the body is in .data
       return { data };
     } catch (error) {
-      throw new Error(messageOf(error));
+      throw new Error(describeError(error));
     }
   }
 }
