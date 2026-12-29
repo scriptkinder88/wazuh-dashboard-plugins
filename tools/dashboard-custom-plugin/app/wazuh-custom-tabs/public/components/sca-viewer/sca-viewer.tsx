@@ -24,10 +24,12 @@ import {
   ScaResult,
   ScaSource,
 } from './lib/sca-data';
+import { scaErrorMessage, statusSuffix } from './lib/agent-status';
 
 interface AgentOption {
   id: string;
   name: string;
+  status?: string;
 }
 
 const RESULT_LABEL: Record<ScaResult, string> = {
@@ -40,6 +42,8 @@ const RESULT_COLOR: Record<ScaResult, string> = {
   failed: 'danger',
   not_applicable: 'subdued',
 };
+
+const agentLabel = (a: AgentOption) => `${a.name} (${a.id})${statusSuffix(a.status)}`;
 
 const errorText = (error: unknown) =>
   (error as any)?.body?.message || (error as Error)?.message || String(error);
@@ -88,11 +92,11 @@ export const ScaViewer = () => {
       try {
         const [chosen, list] = await Promise.all([
           getScaSource(),
-          fetchAllAgents<{ id: string; name: string }>(['id', 'name']),
+          fetchAllAgents<{ id: string; name: string; status?: string }>(['id', 'name', 'status']),
         ]);
         if (!live) return;
         setSource(chosen);
-        setAgents(list.map(a => ({ id: a.id, name: a.name })).sort((a, b) => a.name.localeCompare(b.name)));
+        setAgents(list.map(a => ({ id: a.id, name: a.name, status: a.status })).sort((a, b) => a.name.localeCompare(b.name)));
       } catch (e) {
         if (live) setError(errorText(e));
       }
@@ -117,7 +121,7 @@ export const ScaViewer = () => {
         setPolicies(list);
         if (list.length) setPolicyId(list[0].id);
       })
-      .catch(e => live && setError(errorText(e)))
+      .catch(e => live && setError(scaErrorMessage(errorText(e), agent.status)))
       .finally(() => live && setLoading(false));
     return () => {
       live = false;
@@ -134,7 +138,7 @@ export const ScaViewer = () => {
     source
       .loadChecks(agent.id, policyId)
       .then(list => live && setChecks([...list].sort(compareChecks)))
-      .catch(e => live && setError(errorText(e)))
+      .catch(e => live && setError(scaErrorMessage(errorText(e), agent.status)))
       .finally(() => live && setLoading(false));
     return () => {
       live = false;
@@ -231,8 +235,8 @@ export const ScaViewer = () => {
           <EuiComboBox
             placeholder='Select an agent'
             singleSelection={{ asPlainText: true }}
-            options={agents.map(a => ({ label: `${a.name} (${a.id})`, value: a.id }))}
-            selectedOptions={agent ? [{ label: `${agent.name} (${agent.id})`, value: agent.id }] : []}
+            options={agents.map(a => ({ label: agentLabel(a), value: a.id }))}
+            selectedOptions={agent ? [{ label: agentLabel(agent), value: agent.id }] : []}
             onChange={([option]) =>
               setAgent(option ? agents.find(a => a.id === option.value) : undefined)
             }
